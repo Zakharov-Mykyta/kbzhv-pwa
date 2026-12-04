@@ -4,7 +4,7 @@ const { renderDiary, initDiaryEvents, registerDiaryCallbacks, openCalendarSheet,
 const { switchTab, registerDashboardCallbacks, togglePeriodDropdown, selectStatPeriod, setStatMacro, renderStats } = window.KrykhtaDashboard;
 const { openEditSheet, closeEditSheet, selectEditMeal, handleEditPlateChange, handleEditGrossInput, setDishTotalGrams, setDishIngredientName, setDishIngredientGrams, setDishIngredientShare, selectDishIngredient, focusDishIngredient, removeDishIngredient, assistantActionTotalGramsChanged, saveEditingItem, deleteEditingItem, saveEditingToFavorites, duplicateEditingToToday } = window.KrykhtaDishEditor;
 const { initFoodInputEvents, registerFoodInputCallbacks, openFoodRequestSheet, closeFoodRequestSheet, selectFoodRequestMeal, confirmFoodRequest, removeFoodImage, quickAddItem, prefillMealHint } = window.KrykhtaFoodInput;
-const { initAssistantEvents, renderAssistantChat, scrollAssistantToBottom, sendAssistantQuickPrompt, sendAssistantMessage, clearAssistantChat, openAssistantActionModal, closeAssistantActionModal, confirmAssistantFood, discardAssistantAction, assistantGoToDiary, updateAssistantActionModalViewport, addAssistantMessage, requestAssistantResponse } = window.KrykhtaAssistant;
+const { initAssistantEvents, renderAssistantChat, scrollAssistantToBottom, sendAssistantQuickPrompt, sendAssistantMessage, clearAssistantChat, openAssistantActionModal, closeAssistantActionModal, confirmAssistantFood, discardAssistantAction, assistantGoToDiary, updateAssistantActionModalViewport, updateAssistantDateTimeDisplay, saveAssistantActionDraft, addAssistantMessage, requestAssistantResponse } = window.KrykhtaAssistant;
 const { initBarcodeEvents, openBarcodeSheet, closeBarcodeSheet, lookupBarcodeManually, addScannedProduct, handleBarcodeLabelPhoto, fetchOpenFoodFactsProduct } = window.KrykhtaBarcode;
 const { registerGdriveRenderCallback, syncGdrive, scheduleSync, connectGdrive, disconnectGdrive, toggleGdriveAutoSync } = window.KrykhtaGdrive;
 const { populateSettingsInputs, saveSettings, toggleTrackersEnabled, loadGeminiModels, saveGeminiSettings, testGeminiConnection, toggleApiKeyVisibility, exportDataJson, importDataJson, clearAllData, shareBackup, pickAutoBackupFile, toggleAutoBackup, runDailyAutoBackup } = window.KrykhtaSettings;
@@ -94,6 +94,8 @@ Object.assign(window, {
   openAssistantActionModal,
   closeAssistantActionModal,
   confirmAssistantFood,
+  updateAssistantDateTimeDisplay,
+  saveAssistantActionDraft,
   discardAssistantAction,
   assistantGoToDiary,
   openBarcodeSheet,

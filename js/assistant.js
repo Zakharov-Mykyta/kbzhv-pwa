@@ -338,21 +338,21 @@ async function requestAssistantResponse(newUserText, imageDataUrl = null) {
       if (idMap[oldFor]) element.setAttribute('for', idMap[oldFor]);
     });
 
-    const state = state.editingItemState;
+    const editState = state.editingItemState;
     const plateSelect = clone.querySelector(`#${idMap.editItemPlateSelect}`);
     if (plateSelect) {
       plateSelect.innerHTML = '<option value="">Без посуду</option>' + state.appState.plates.map(plate =>
         `<option value="${esc(plate.id)}">${esc(plate.name)} (−${Math.round(Number(plate.weight) || 0)} г)</option>`
       ).join('');
-      plateSelect.value = state?.plateId || '';
+      plateSelect.value = editState?.plateId || '';
     }
     const totalInput = clone.querySelector(`#${idMap.editItemGrams}`);
     if (totalInput) {
-      setAssistantClonedInputValue(totalInput, state?.totalGrams || 1);
+      setAssistantClonedInputValue(totalInput, editState?.totalGrams || 1);
       totalInput.setAttribute('oninput', 'assistantActionTotalGramsChanged()');
     }
     const grossInput = clone.querySelector(`#${idMap.editItemGrossGrams}`);
-    if (grossInput) setAssistantClonedInputValue(grossInput, state?.grossGrams || '');
+    if (grossInput) setAssistantClonedInputValue(grossInput, editState?.grossGrams || '');
     const dateInput = clone.querySelector(`#assistantActionDate_${messageId}`);
     if (dateInput) {
       setAssistantClonedInputValue(dateInput, action.formDraft?.date || action.date || state.TODAY_KEY);
@@ -370,26 +370,26 @@ async function requestAssistantResponse(newUserText, imageDataUrl = null) {
   }
 
 function saveAssistantActionDraft(messageId) {
-    const message = state.assistantMessages.find(m => m.id === messageId);
+    const message = editState.assistantMessages.find(m => m.id === messageId);
     if (!message?.action || message.action.status !== 'pending') return;
     const action = message.action;
-    const state = state.editingItemState?.context === 'assistant' && state.editingItemState.messageId === messageId ? state.editingItemState : null;
+    const editState = editState.editingItemState?.context === 'assistant' && state.editingItemState.messageId === messageId ? state.editingItemState : null;
     const date = document.getElementById(`assistantActionDate_${messageId}`);
-    const time = state ? dishEditorElement('editItemTime') : document.getElementById(`assistantAction_editItemTime_${messageId}`);
-    const plate = state ? dishEditorElement('editItemPlateSelect') : document.getElementById(`assistantAction_editItemPlateSelect_${messageId}`);
-    const gross = state ? dishEditorElement('editItemGrossGrams') : document.getElementById(`assistantAction_editItemGrossGrams_${messageId}`);
+    const time = editState ? dishEditorElement('editItemTime') : document.getElementById(`assistantAction_editItemTime_${messageId}`);
+    const plate = editState ? dishEditorElement('editItemPlateSelect') : document.getElementById(`assistantAction_editItemPlateSelect_${messageId}`);
+    const gross = editState ? dishEditorElement('editItemGrossGrams') : document.getElementById(`assistantAction_editItemGrossGrams_${messageId}`);
     const mealButtons = document.querySelectorAll(`#assistantAction_editMealSelector_${messageId} button.active`);
-    const grams = state
-      ? state.items.map(item => Math.max(1, Math.round(Number(item.grams) || 1)))
+    const grams = editState
+      ? editState.items.map(item => Math.max(1, Math.round(Number(item.grams) || 1)))
       : action.items.map(item => Math.max(1, Math.round(Number(item.grams) || 1)));
-    const names = state
-      ? state.items.map(item => String(item.name || ''))
+    const names = editState
+      ? editState.items.map(item => String(item.name || ''))
       : action.items.map(item => String(item.name || ''));
-    if (state) {
+    if (editState) {
       // Persist the current editor values as the new baseline so reopening the
       // modal keeps exact grams/macros and does not compound percentage changes.
-      action.originalNames = state.items.map(item => String(item.originalName ?? item.name ?? ''));
-      action.items = state.items.map((item, index) => {
+      action.originalNames = editState.items.map(item => String(item.originalName ?? item.name ?? ''));
+      action.items = editState.items.map((item, index) => {
         const g = grams[index];
         return {
           id: item.id, name: names[index], grams: g,
@@ -400,10 +400,10 @@ function saveAssistantActionDraft(messageId) {
         };
       });
       action.grossItems = action.items.map(item => ({...item}));
-      action.selectedIngredientIndex = state.selectedIngredientIndex;
-      action.appliedPlateId = state.plateId || null;
-      action.grossGrams = state.plateId ? (Math.max(1, Number(gross?.value) || Number(state.grossGrams) || grams.reduce((sum,value)=>sum+value,0))) : null;
-      state.grossGrams = action.grossGrams;
+      action.selectedIngredientIndex = editState.selectedIngredientIndex;
+      action.appliedPlateId = editState.plateId || null;
+      action.grossGrams = editState.plateId ? (Math.max(1, Number(gross?.value) || Number(editState.grossGrams) || grams.reduce((sum,value)=>sum+value,0))) : null;
+      editState.grossGrams = action.grossGrams;
     } else {
       names.forEach((name, index) => { action.items[index].name = name; });
     }
@@ -411,11 +411,11 @@ function saveAssistantActionDraft(messageId) {
       ...(action.formDraft || {}),
       date: date?.value || action.date || state.selectedDateKey,
       time: time?.value || action.time || getCurrentTimeStr(),
-      meal: state?.meal || mealButtons[0]?.dataset.meal || action.formDraft?.meal || action.meal || 'snack',
+      meal: editState?.meal || mealButtons[0]?.dataset.meal || action.formDraft?.meal || action.meal || 'snack',
       plateId: plate ? plate.value : (action.appliedPlateId || ''),
       grossGrams: gross && plate?.value ? (Math.max(1, Number(gross.value) || 1)) : null,
       grams, names,
-      selectedIngredientIndex: state?.selectedIngredientIndex ?? Math.max(0, Math.min(Number(action.selectedIngredientIndex) || 0, action.items.length - 1))
+      selectedIngredientIndex: editState?.selectedIngredientIndex ?? Math.max(0, Math.min(Number(action.selectedIngredientIndex) || 0, action.items.length - 1))
     };
     persistAssistantMessages();
   }
@@ -742,5 +742,5 @@ function initAssistantEvents() {
   });
 }
 
-window.KrykhtaAssistant = { scrollAssistantToBottom, requestAssistantResponse, saveAssistantActionDraft, openAssistantActionModal, closeAssistantActionModal, renderAssistantChat, addAssistantMessage, sendAssistantQuickPrompt, sendAssistantMessage, confirmAssistantFood, assistantGoToDiary, discardAssistantAction, clearAssistantChat, initAssistantEvents };
+window.KrykhtaAssistant = { scrollAssistantToBottom, requestAssistantResponse, saveAssistantActionDraft, openAssistantActionModal, closeAssistantActionModal, renderAssistantChat, addAssistantMessage, sendAssistantQuickPrompt, sendAssistantMessage, confirmAssistantFood, updateAssistantDateTimeDisplay, assistantGoToDiary, discardAssistantAction, clearAssistantChat, initAssistantEvents };
 })();

@@ -2,7 +2,7 @@
 <html lang="uk" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="Крихта" />
@@ -50,6 +50,7 @@
     <div id="iosToast" class="ios-toast absolute top-14 left-1/2 z-50 bg-[#2C2C2E] border border-white/15 px-4 py-2.5 rounded-full shadow-2xl flex items-center gap-2 whitespace-nowrap">
       <span id="toastIcon" class="text-sm">✅</span>
       <span id="toastText" class="text-[13px] font-medium text-white">Збережено</span>
+      <button id="toastUndoBtn" type="button" class="hidden ml-1 px-2.5 py-0.5 rounded-full bg-[#D8B98A] text-[#241D13] text-[12px] font-bold active:scale-95 transition">Скасувати</button>
     </div>
 
     <!-- ==================== TAB 2: ЩОДЕННИК ==================== -->
@@ -84,18 +85,22 @@
 
         <!-- Daily Macro Rings -->
         <section class="macro-rings-card bg-[#1C1C1E] rounded-[20px] p-3.5 border border-white/[0.08]">
-          <div class="mb-2 px-0.5">
+          <div class="mb-2 px-0.5 flex items-center justify-between gap-2">
             <h2 class="text-[13px] font-semibold text-white">За день</h2>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="openQuickLogSheet()" class="px-2.5 py-1 rounded-full bg-[#2C2C2E] text-[11px] font-semibold text-[#D8B98A] active:scale-95 transition">★ Мої страви</button>
+              <button type="button" id="copyYesterdayBtn" onclick="copyYesterdayToSelectedDay()" class="px-2.5 py-1 rounded-full bg-[#2C2C2E] text-[11px] font-medium text-[#A1A1AA] active:scale-95 transition">Копіювати зі вчора</button>
+            </div>
           </div>
           <div class="grid grid-cols-4 gap-1.5">
-            <div class="macro-ring-item" style="--ring-color:#D8B98A">
-              <span class="macro-ring-label">Калорії</span>
+            <button type="button" id="kcalRingCard" onclick="toggleCalorieDisplayMode()" title="Натисни, щоб перемкнути: залишок / спожито" class="macro-ring-item text-center focus:outline-none active:scale-95 transition" style="--ring-color:#D8B98A">
+              <span id="kcalRingLabel" class="macro-ring-label">Залишок</span>
               <div class="macro-ring-wrap">
                 <svg viewBox="0 0 80 80" aria-hidden="true"><circle class="macro-ring-track" cx="40" cy="40" r="32"/><circle id="kcalProgressRing" class="macro-ring-value" cx="40" cy="40" r="32"/></svg>
-                <div class="macro-ring-center"><strong id="kcalRingCurrent">0</strong><small>ккал</small></div>
+                <div class="macro-ring-center"><strong id="kcalRingCurrent">0</strong><small id="kcalRingUnit">ккал</small></div>
               </div>
               <span id="kcalRingTarget" class="macro-ring-target">ціль 1 800</span>
-            </div>
+            </button>
             <div class="macro-ring-item" style="--ring-color:#0A84FF">
               <span class="macro-ring-label">Білки</span>
               <div class="macro-ring-wrap">
@@ -119,6 +124,35 @@
                 <div class="macro-ring-center"><strong id="carbRingCurrent">0</strong><small>г</small></div>
               </div>
               <span id="carbRingTarget" class="macro-ring-target">ціль 170 г</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Optional Water & Weight Tracker -->
+        <section id="dailyTrackersCard" class="bg-[#1C1C1E] rounded-[20px] p-3.5 border border-white/[0.08] grid grid-cols-2 gap-3">
+          <div class="flex items-center justify-between gap-2 min-w-0 pr-1 border-r border-white/[0.07]">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 text-[11px] font-semibold text-[#8E8E93]">
+                <svg class="w-3.5 h-3.5 text-[#0A84FF] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5C12 2.5 6 9.2 6 14a6 6 0 0 0 12 0c0-4.8-6-11.5-6-11.5Z"/></svg>
+                <span>Вода</span>
+              </div>
+              <div id="waterTodayValue" class="text-[14px] font-semibold text-white mt-0.5 tabular-nums">0 мл</div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" onclick="adjustWater(-250)" aria-label="Зменшити воду на 250 мл" class="w-7 h-7 rounded-full bg-[#2C2C2E] text-[#A1A1AA] text-[14px] font-semibold flex items-center justify-center active:scale-95 transition">−</button>
+              <button type="button" onclick="adjustWater(250)" aria-label="Додати 250 мл води" class="w-7 h-7 rounded-full bg-[#2C2C2E] text-[#D8B98A] text-[14px] font-semibold flex items-center justify-center active:scale-95 transition">+</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 min-w-0 pl-0.5">
+            <label for="weightTodayInput" class="min-w-0">
+              <span class="flex items-center gap-1.5 text-[11px] font-semibold text-[#8E8E93]">
+                <svg class="w-3.5 h-3.5 text-[#D8B98A] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M8 10a4 4 0 0 1 8 0"/><path d="M12 10v-2"/></svg>
+                <span>Вага</span>
+              </span>
+            </label>
+            <div class="relative w-[82px] shrink-0">
+              <input id="weightTodayInput" type="number" step="0.1" min="20" max="350" placeholder="—" onchange="saveTodayWeight(this.value)" class="w-full h-8 text-right bg-[#2C2C2E] text-white text-[13px] font-semibold rounded-[10px] pl-2 pr-6 border border-white/[0.06] focus:outline-none focus:border-[#D8B98A] tabular-nums" />
+              <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-[#8E8E93] pointer-events-none">кг</span>
             </div>
           </div>
         </section>
@@ -229,6 +263,22 @@
             <div id="chartXAxis" class="flex items-center justify-between pt-2"></div>
           </div>
         </section>
+
+        <!-- Period Balance & Goal Adherence -->
+        <div id="statsInsightsBar" class="bg-[#1C1C1E] rounded-[18px] px-3.5 py-3 border border-white/[0.08] grid grid-cols-3 gap-2 text-center">
+          <div>
+            <span class="text-[10px] text-[#8E8E93] block">Баланс періоду</span>
+            <span id="statsBalanceVal" class="text-[13px] font-bold text-white mt-0.5 block">—</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-[#8E8E93] block">Днів у цілі</span>
+            <span id="statsAdherenceVal" class="text-[13px] font-bold text-[#D8B98A] mt-0.5 block">—</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-[#8E8E93] block">Динаміка ваги</span>
+            <span id="statsWeightTrendVal" class="text-[13px] font-bold text-[#79B8F5] mt-0.5 block">—</span>
+          </div>
+        </div>
 
         <!-- 2x2 Averages Summary -->
         <div class="grid grid-cols-2 gap-3">
@@ -388,6 +438,19 @@
             <button type="button" onclick="shareBackup()" class="backup-action-btn backup-action-primary"><span class="backup-action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5h10a4 4 0 0 0 .3-8A5.5 5.5 0 0 0 6.7 9.2 4.7 4.7 0 0 0 7 18.5Z"/><path d="M12 12v7M9.5 16.5 12 19l2.5-2.5"/></svg></span><span>Зберегти копію</span></button>
             <button type="button" onclick="document.getElementById('importFileInput').click()" class="backup-action-btn backup-action-secondary"><span class="backup-action-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8.5 7.5 12 4l3.5 3.5M5 14v5.5h14V14"/></svg></span><span>Відновити копію</span></button>
             <input id="importFileInput" type="file" accept="application/json,.json" class="hidden" onchange="importDataJson(event)" />
+            <div class="pt-3 border-t border-white/[0.07] space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <h3 class="text-[14px] font-semibold text-white">Автокопія раз на день</h3>
+                  <p id="autoBackupStatus" class="text-[11px] text-[#8E8E93] mt-0.5 truncate">Файл не вибрано</p>
+                </div>
+                <button type="button" id="autoBackupToggle" onclick="toggleAutoBackup()" class="w-[46px] h-[28px] rounded-full bg-[#2C2C2E] p-[2px] transition-colors flex items-center justify-start shrink-0" aria-label="Увімкнути щоденну автокопію"><span class="w-[24px] h-[24px] rounded-full bg-white shadow block"></span></button>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="pickAutoBackupBtn" onclick="pickAutoBackupFile()" class="py-2 px-2.5 rounded-[11px] bg-[#2C2C2E] text-[12px] font-semibold text-[#D8B98A] active:scale-[0.98] transition">Вибрати файл</button>
+                <button type="button" id="runAutoBackupNowBtn" onclick="runDailyAutoBackup(true)" class="py-2 px-2.5 rounded-[11px] bg-[#2C2C2E] text-[12px] font-semibold text-white active:scale-[0.98] transition">Оновити зараз</button>
+              </div>
+            </div>
             <div class="pt-3 border-t border-white/[0.07] space-y-3">
               <div class="flex items-center gap-3">
                 <div class="w-10 h-10 rounded-[12px] bg-[#2C2C2E] text-[#A1A1AA] flex items-center justify-center shrink-0"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5h10a4 4 0 0 0 .3-8A5.5 5.5 0 0 0 6.7 9.2 4.7 4.7 0 0 0 7 18.5Z"/><path d="M8.5 14.5h7"/></svg></div>
@@ -452,6 +515,10 @@
             <div class="flex items-center justify-between px-4 py-3">
               <span class="text-[15px] text-white">Вуглеводи (г)</span>
               <input id="settingCarb" type="number" value="170" class="w-24 text-right bg-[#2C2C2E] text-[#BF5AF2] font-semibold text-[15px] rounded-[10px] px-2.5 py-1 focus:outline-none" />
+            </div>
+            <div class="flex items-center justify-between px-4 py-3">
+              <span class="text-[15px] text-white">Трекер води та ваги</span>
+              <button type="button" id="trackersEnabledToggle" onclick="toggleTrackersEnabled()" class="w-[46px] h-[28px] rounded-full bg-[#D8B98A] p-[2px] transition-colors flex items-center justify-end" aria-label="Увімкнути трекер води та ваги"><span class="w-[24px] h-[24px] rounded-full bg-white shadow block"></span></button>
             </div>
           </div>
           <button onclick="saveSettings()" class="mt-2.5 w-full py-2.5 rounded-[14px] bg-[#D8B98A] active:scale-[0.98] transition text-[14px] font-semibold text-white">
@@ -738,6 +805,12 @@
           </div>
         </div>
 
+        <div id="editQuickActionsRow" class="grid grid-cols-3 gap-2">
+          <input id="editItemDate" type="date" aria-label="Дата запису" class="bg-[#2C2C2E] text-white text-[12px] rounded-[10px] px-2 py-2 border border-white/[0.06] focus:outline-none" />
+          <button type="button" onclick="saveEditingToFavorites()" class="py-2 px-2 rounded-[10px] bg-[#2C2C2E] text-[#D8B98A] text-[12px] font-semibold active:scale-95 transition">★ В улюблені</button>
+          <button type="button" onclick="duplicateEditingToToday()" class="py-2 px-2 rounded-[10px] bg-[#2C2C2E] text-white text-[12px] font-semibold active:scale-95 transition">Дублювати</button>
+        </div>
+
         <div class="flex gap-2.5 pt-1">
           <button type="button" onclick="deleteEditingItem()" class="px-4 py-3 rounded-[14px] bg-[#FF453A]/15 text-[#FF453A] font-semibold text-[14px] active:scale-95 transition">
             Видалити
@@ -748,6 +821,18 @@
         </div>
       </div>
     </div>
+
+  <!-- Quick Log / Favorites Sheet -->
+  <div id="quickLogBackdrop" onclick="closeQuickLogSheet()" class="sheet-backdrop absolute inset-0 bg-black/75 z-40"></div>
+  <section id="quickLogSheet" class="bottom-sheet absolute bottom-0 left-0 right-0 z-50 bg-[#1C1C1E] rounded-t-[28px] border-t border-white/15 p-5 max-h-[85%] overflow-y-auto no-scrollbar shadow-2xl">
+    <div class="w-10 h-1.5 rounded-full bg-white/20 mx-auto mb-4"></div>
+    <div class="flex items-center justify-between mb-3">
+      <h3 class="text-[18px] font-semibold text-white">Мої страви</h3>
+      <button type="button" onclick="closeQuickLogSheet()" class="w-8 h-8 rounded-full bg-[#2C2C2E] text-[#8E8E93] flex items-center justify-center text-sm">✕</button>
+    </div>
+    <input id="quickLogSearchInput" type="search" placeholder="Пошук улюблених і недавніх страв…" oninput="renderQuickLogList()" class="w-full bg-[#2C2C2E] text-white text-[14px] placeholder-[#8E8E93] rounded-[12px] px-3.5 py-2.5 mb-3 border border-white/[0.06] focus:outline-none focus:border-[#D8B98A]" />
+    <div id="quickLogList" class="space-y-2"></div>
+  </section>
 
   </div>
 
@@ -764,6 +849,10 @@
     <div class="barcode-lookup-row">
       <input id="barcodeManualInput" type="text" inputmode="numeric" autocomplete="off" placeholder="Або введи штрихкод вручну" class="barcode-field" />
       <button type="button" id="barcodeLookupBtn" onclick="lookupBarcodeManually()" class="rounded-[12px] bg-[#D8B98A] text-[#241D13] text-[14px] font-bold">Знайти</button>
+    </div>
+    <div class="mb-3">
+      <input id="barcodeLabelPhotoInput" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleBarcodeLabelPhoto(event)" />
+      <button type="button" onclick="document.getElementById('barcodeLabelPhotoInput').click()" class="w-full py-2.5 px-3 rounded-[12px] bg-[#2C2C2E] border border-white/[0.08] text-[#D8B98A] text-[13px] font-semibold active:scale-[0.99] transition">📷 Сканувати етикетку (КБЖВ на 100 г)</button>
     </div>
     <div id="barcodeProductPanel" class="hidden border border-white/[0.08] rounded-[16px] p-3.5 bg-[#2C2C2E]">
       <div class="flex gap-3 items-start mb-3">
@@ -800,16 +889,19 @@
   </section>
 </div>
 
+  <script src="js/nutrition-utils.js" defer></script>
+  <script src="js/storage.js" defer></script>
+  <script src="js/gemini-client.js" defer></script>
   <script src="js/core.js" defer></script>
-  <script src="js/diary.js" defer></script>
-  <script src="js/food-input.js" defer></script>
-  <script src="js/assistant.js" defer></script>
-  <script src="js/barcode.js" defer></script>
-  <script src="js/dish-editor.js" defer></script>
-  <script src="js/dashboard.js" defer></script>
   <script src="js/gdrive.js" defer></script>
-  <script src="js/settings.js" defer></script>
   <script src="js/pwa-update.js" defer></script>
+  <script src="js/diary.js" defer></script>
+  <script src="js/dashboard.js" defer></script>
+  <script src="js/dish-editor.js" defer></script>
+  <script src="js/food-input.js" defer></script>
+  <script src="js/barcode.js" defer></script>
+  <script src="js/assistant.js" defer></script>
+  <script src="js/settings.js" defer></script>
   <script src="js/bootstrap.js" defer></script>
 
 </body>

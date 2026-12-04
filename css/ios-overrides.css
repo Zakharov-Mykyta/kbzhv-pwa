@@ -20,13 +20,6 @@
     }
     body,.desktop-stage { background:#000000 !important; }
     .iphone-shell { background:#000000 !important; }
-    #appShell > nav.shrink-0 {
-      background:rgba(28,28,30,.96) !important;
-      border-top:1px solid rgba(255,255,255,.09) !important;
-      -webkit-backdrop-filter:blur(24px);
-      backdrop-filter:blur(24px);
-      transition:transform .24s ease,opacity .2s ease;
-    }
     /* Sheets own the full bottom edge; hide tab bar while any sheet is open. */
     #appShell:has(.bottom-sheet.open) > nav.shrink-0,
     #appShell:has(.sheet-backdrop.visible) > nav.shrink-0 {
@@ -78,7 +71,6 @@
       border:1px solid rgba(255,255,255,.07) !important;
       color:#F2F2F7 !important; font-size:13px !important;
     }
-    .backup-action-primary { background:#1C1C1E !important; color:#F2F2F7 !important; }
     .backup-action-secondary { background:#1C1C1E !important; color:var(--accent) !important; }
     .backup-action-icon { width:30px !important; height:30px !important; flex-basis:30px !important; background:rgba(216,185,138,.12) !important; color:var(--accent) !important; }
     /* Quiet, compact empty meal rows. */
@@ -209,8 +201,8 @@
 
     /* The manual barcode lookup control uses the same full-height button language as the app. */
     #barcodeSheet .barcode-lookup-row { display:grid; grid-template-columns:minmax(0,1fr) 92px; gap:8px; align-items:stretch; margin-bottom:1rem; }
-    #barcodeLookupBtn { justify-self:stretch; }
     #barcodeLookupBtn {
+      justify-self:stretch;
       display:flex; align-items:center; justify-content:center; align-self:stretch;
       min-width:92px; min-height:44px; padding:0 14px !important;
       border:1px solid rgba(216,185,138,.72); border-radius:12px;

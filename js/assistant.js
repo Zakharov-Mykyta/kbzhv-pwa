@@ -1,5 +1,13 @@
-  // ==================== ШЕФ ASSISTANT ====================
-  function scrollAssistantToBottom() {
+(() => {
+const { state, DEFAULT_GEMINI_PROMPT, persistState, persistAssistantMessages, dishEditorElement, showToast, closeAllOverlays, esc, shiftKey, formatSpacedInt, formatOneDecimal, getCurrentTimeStr, parseDateKey } = window.KrykhtaCore;
+const { parseGeminiFoodResponse, normalizeItemsToTotalGrams, parseExplicitFoodGrams, hasMultipleExplicitFoodWeights } = window.KrykhtaUtils;
+const { requestAssistantTurn } = window.KrykhtaGemini;
+const { renderDiary } = window.KrykhtaDiary;
+const { switchTab } = window.KrykhtaDashboard;
+const { DISH_SLICE_COLORS, renderDishEditor, syncEditPlateUI, selectEditMeal, updateEditPreview, registerDishEditorCallbacks } = window.KrykhtaDishEditor;
+const { updateComposerActions, removeFoodImage, detectMealCategory } = window.KrykhtaFoodInput;
+// ==================== ШЕФ ASSISTANT ====================
+function scrollAssistantToBottom() {
     const area = document.getElementById('assistantScrollArea');
     if (area) area.scrollTop = area.scrollHeight;
   }
@@ -34,19 +42,19 @@
   }
 
   function buildAssistantDiaryContext() {
-    const allKeys = Object.keys(appState.logs || {}).sort();
+    const allKeys = Object.keys(state.appState.logs || {}).sort();
     const last30 = [];
-    for (let i = 29; i >= 0; i--) last30.push(shiftKey(TODAY_KEY, -i));
-    if (!last30.includes(selectedDateKey)) last30.push(selectedDateKey);
-    const datesWithData = [...new Set([...last30, ...allKeys.filter(k => k <= TODAY_KEY).slice(-30)])].sort();
+    for (let i = 29; i >= 0; i--) last30.push(shiftKey(state.TODAY_KEY, -i));
+    if (!last30.includes(state.selectedDateKey)) last30.push(state.selectedDateKey);
+    const datesWithData = [...new Set([...last30, ...allKeys.filter(k => k <= state.TODAY_KEY).slice(-30)])].sort();
     const recentEntries = [];
     const daily = [];
     datesWithData.forEach(date => {
-      const items = (appState.logs[date] || []).slice().sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+      const items = (state.appState.logs[date] || []).slice().sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
       const totals = assistantTotals(items);
       daily.push({ date, count: items.length, kcal: Math.round(totals.kcal), protein: Math.round(totals.protein * 10) / 10,
         fat: Math.round(totals.fat * 10) / 10, carb: Math.round(totals.carb * 10) / 10 });
-      if (date >= shiftKey(TODAY_KEY, -29) || date === selectedDateKey) {
+      if (date >= shiftKey(state.TODAY_KEY, -29) || date === state.selectedDateKey) {
         items.forEach(item => recentEntries.push({
           id: item.id, dishId: item.dishId || null, date, time: item.time || '', meal: item.meal || 'snack',
           name: item.name, grams: Number(item.grams || 0), kcal: Number(item.kcal || 0),
@@ -54,19 +62,19 @@
         }));
       }
     });
-    const current = (appState.logs[selectedDateKey] || []).slice();
+    const current = (state.appState.logs[state.selectedDateKey] || []).slice();
     const currentTotals = assistantTotals(current);
-    const weekKeys = Array.from({ length: 7 }, (_, i) => shiftKey(TODAY_KEY, i - 6));
-    const weekTotals = assistantTotals(weekKeys.flatMap(k => appState.logs[k] || []));
+    const weekKeys = Array.from({ length: 7 }, (_, i) => shiftKey(state.TODAY_KEY, i - 6));
+    const weekTotals = assistantTotals(weekKeys.flatMap(k => state.appState.logs[k] || []));
     return {
-      today: TODAY_KEY,
-      selectedDate: selectedDateKey,
+      today: state.TODAY_KEY,
+      selectedDate: state.selectedDateKey,
       selectedDateTotals: { kcal: Math.round(currentTotals.kcal), protein: Math.round(currentTotals.protein * 10) / 10,
         fat: Math.round(currentTotals.fat * 10) / 10, carb: Math.round(currentTotals.carb * 10) / 10, entries: current.length },
-      targets: appState.targets,
+      targets: state.appState.targets,
       last7DaysTotals: { kcal: Math.round(weekTotals.kcal), protein: Math.round(weekTotals.protein * 10) / 10,
         fat: Math.round(weekTotals.fat * 10) / 10, carb: Math.round(weekTotals.carb * 10) / 10,
-        daysWithEntries: weekKeys.filter(k => (appState.logs[k] || []).length).length },
+        daysWithEntries: weekKeys.filter(k => (state.appState.logs[k] || []).length).length },
       dailyTotalsLast30Days: daily,
       recentEntries: recentEntries.slice(-180),
       availableHistory: 'Детальні записи передаються максимум за останні 30 днів. Для старіших дат повідомляй, що в контексті немає повної деталізації.'
@@ -74,7 +82,7 @@
   }
 
   function buildAssistantSystemInstruction() {
-    const foodGuidance = (appState.geminiPrompt || DEFAULT_GEMINI_PROMPT)
+    const foodGuidance = (state.appState.geminiPrompt || DEFAULT_GEMINI_PROMPT)
       .replace(/9\. Відповідай виключно[\s\S]*$/i, '')
       .trim();
     return `Ти — Шеф, персональний шеф Крихти з харчування та щоденника КБЖВ. Завжди відповідай українською, природно, доброзичливо та по суті. Пиши коротко: без вступів, повторів запиту, очевидних пояснень і декоративних підзаголовків. Зазвичай достатньо 1–3 коротких речень. Списки використовуй лише коли вони справді полегшують сприйняття.
@@ -108,18 +116,18 @@ ${foodGuidance}
 Для type="answer" поля items, date, meal і time можна не повертати. Для type="add_food" items обов'язковий, усі числові поля мають бути невід'ємними числами, grams > 0. date повертай лише якщо користувач явно назвав іншу дату; інакше застосунок використає вибрану дату. showSummary використовуй лише коли користувач просить підсумок/статистику/показати прогрес; інакше "none". Не додавай невідомі поля.`;
   }
 
-  async function requestAssistantResponse(newUserText, imageDataUrl = null) {
-    const key = (appState.apiKey || '').trim();
-    const model = (appState.geminiModel || '').trim();
+async function requestAssistantResponse(newUserText, imageDataUrl = null) {
+    const key = (state.appState.apiKey || '').trim();
+    const model = (state.appState.geminiModel || '').trim();
     if (!key || !model) throw new Error('Gemini не налаштовано. Відкрий Налаштування → ШІ, додай API-ключ, завантаж моделі та збережи вибрану модель.');
 
-    const previous = assistantMessages.slice(-10);
+    const previous = state.assistantMessages.slice(-10);
     const contents = previous.map((message, index) => {
       const role = message.role === 'assistant' ? 'model' : 'user';
       const text = String(message.text || '').trim() || (message.hasImage ? '[Користувач додав фото]' : '');
       if (!text) return null;
       const parts = [{ text }];
-      if (message.role === 'user' && message.id === assistantMessages[assistantMessages.length - 1]?.id && imageDataUrl) {
+      if (message.role === 'user' && message.id === state.assistantMessages[state.assistantMessages.length - 1]?.id && imageDataUrl) {
         const match = String(imageDataUrl).match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
         if (!match) throw new Error('Не вдалося підготувати фотографію. Додай її ще раз.');
         parts.unshift({ inlineData: { mimeType: match[1], data: match[2] } });
@@ -131,29 +139,12 @@ ${foodGuidance}
     if (contents.length) contents[contents.length - 1].parts.push({ text: contextText });
     else contents.push({ role: 'user', parts: [{ text: `${newUserText}\n\n${contextText}` }] });
 
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: buildAssistantSystemInstruction() }] },
-        contents,
-        generationConfig: { temperature: 0.35, responseMimeType: 'application/json' }
-      })
+    const parsed = await requestAssistantTurn({
+      key,
+      model,
+      contents,
+      systemInstruction: buildAssistantSystemInstruction()
     });
-    if (!response.ok) {
-      let message = '';
-      try { message = (await response.json()).error?.message || ''; } catch (e) {}
-      throw new Error(message || `Gemini API · HTTP ${response.status}`);
-    }
-    const data = await response.json();
-    const output = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').filter(Boolean).join('\n').trim();
-    if (!output) throw new Error(`Gemini не повернув відповідь (${data.promptFeedback?.blockReason || data.candidates?.[0]?.finishReason || 'порожня відповідь'}).`);
-    let parsed;
-    try { parsed = JSON.parse(output.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim()); }
-    catch (e) { throw new Error('Gemini повернув некоректний формат відповіді. Спробуй переформулювати запит.'); }
-    if (!parsed || !['answer', 'add_food'].includes(parsed.type) || typeof parsed.reply !== 'string') {
-      throw new Error('Gemini повернув відповідь неочікуваного формату.');
-    }
     if (parsed.type === 'add_food') {
       parsed.items = parseGeminiFoodResponse(parsed.items);
       const explicitGrams = parseExplicitFoodGrams(newUserText);
@@ -163,7 +154,7 @@ ${foodGuidance}
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(parsed.time || ''))) parsed.time = getCurrentTimeStr();
       const candidateDate = String(parsed.date || '');
       const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(candidateDate) ? new Date(`${candidateDate}T00:00:00`) : null;
-      parsed.date = parsedDate && !Number.isNaN(parsedDate.getTime()) && toDateKey(parsedDate) === candidateDate ? candidateDate : selectedDateKey;
+      parsed.date = parsedDate && !Number.isNaN(parsedDate.getTime()) && toDateKey(parsedDate) === candidateDate ? candidateDate : state.selectedDateKey;
     }
     parsed.showSummary = ['today', 'selected', '7d', '30d'].includes(parsed.showSummary) ? parsed.showSummary : 'none';
     return parsed;
@@ -171,14 +162,14 @@ ${foodGuidance}
 
   function assistantSummaryCard(period) {
     const dates = (period === 'today' || period === 'selected')
-      ? [period === 'today' ? TODAY_KEY : selectedDateKey]
-      : Array.from({ length: period === '7d' ? 7 : 30 }, (_, i) => shiftKey(TODAY_KEY, i - (period === '7d' ? 6 : 29)));
+      ? [period === 'today' ? state.TODAY_KEY : state.selectedDateKey]
+      : Array.from({ length: period === '7d' ? 7 : 30 }, (_, i) => shiftKey(state.TODAY_KEY, i - (period === '7d' ? 6 : 29)));
     const summaryDate = dates[0];
-    const dailyRows = dates.map(date => ({ date, totals: assistantTotals(appState.logs[date] || []) }));
-    const totals = assistantTotals(dates.flatMap(date => appState.logs[date] || []));
+    const dailyRows = dates.map(date => ({ date, totals: assistantTotals(state.appState.logs[date] || []) }));
+    const totals = assistantTotals(dates.flatMap(date => state.appState.logs[date] || []));
     const divisor = Math.max(1, dates.length);
     const avg = { kcal: totals.kcal / divisor, protein: totals.protein / divisor, fat: totals.fat / divisor, carb: totals.carb / divisor };
-    const target = appState.targets;
+    const target = state.appState.targets;
     if (period === 'today' || period === 'selected') {
       const metrics = [
         { label: 'Калорії', value: totals.kcal, target: target.kcal, unit: 'ккал', color: '#D8B98A' },
@@ -199,9 +190,9 @@ ${foodGuidance}
 
   function assistantActionCard(action, messageId) {
     if (action.status === 'added') {
-      return `<section class="assistant-action-card"><div class="flex items-center gap-2"><span class="text-[#D8B98A] text-[17px]">✓</span><div class="min-w-0 flex-1"><div class="text-[12px] font-bold text-white">Додано до щоденника</div><div class="text-[10px] text-[#A1A1AA] mt-0.5">${assistantDateLabel(action.date)} · ${esc(action.time || '')}</div></div></div><button type="button" class="assistant-action-secondary w-full mt-2" onclick="assistantGoToDiary('${esc(action.date)}')">Відкрити цей день</button></section>`;
+      return `<section class="assistant-action-card"><div class="flex items-center gap-2"><span class="text-[#D8B98A] text-[17px]">✓</span><div class="min-w-0 flex-1"><div class="text-[12px] font-bold text-white">Додано до щоденника</div><div class="text-[10px] text-[#A1A1AA] mt-0.5">${assistantDateLabel(action.date)} · ${esc(action.time || '')}</div></div></div><button type="button" class="assistant-action-secondary w-full mt-2" data-go-diary-date="${esc(action.date)}">Відкрити цей день</button></section>`;
     }
-    return `<section class="assistant-action-cta"><span class="assistant-action-cta-label">Запис підготовлено</span><button type="button" onclick="openAssistantActionModal('${messageId}')">Перевірити запис</button></section>`;
+    return `<section class="assistant-action-cta"><span class="assistant-action-cta-label">Запис підготовлено</span><button type="button" data-open-action-id="${esc(messageId)}">Перевірити запис</button></section>`;
   }
 
   function assistantActionDraftGrams(action) {
@@ -210,19 +201,6 @@ ${foodGuidance}
       const value = Array.isArray(draftGrams) ? Number(draftGrams[index]) : NaN;
       return Number.isFinite(value) && value > 0 ? Math.round(value) : Math.max(1, Math.round(Number(item.grams) || 1));
     });
-  }
-
-  function assistantActionTotals(action, gramsValues) {
-    return action.items.reduce((sum, item, index) => {
-      const grams = Math.max(1, Number(gramsValues[index]) || 1);
-      const ratio = grams / Math.max(1, Number(item.grams) || 1);
-      sum.grams += grams;
-      sum.kcal += Number(item.kcal || 0) * ratio;
-      sum.protein += Number(item.protein || 0) * ratio;
-      sum.fat += Number(item.fat || 0) * ratio;
-      sum.carb += Number(item.carb || 0) * ratio;
-      return sum;
-    }, { grams:0, kcal:0, protein:0, fat:0, carb:0 });
   }
 
   function createAssistantDishEditorState(messageId, action) {
@@ -248,7 +226,7 @@ ${foodGuidance}
     });
     const totalGrams = items.reduce((sum, item) => sum + item.grams, 0);
     const plateId = draft.plateId !== undefined ? draft.plateId : (action.appliedPlateId || '');
-    const selectedPlate = appState.plates.find(plate => plate.id === plateId);
+    const selectedPlate = state.appState.plates.find(plate => plate.id === plateId);
     return {
       context: 'assistant', messageId, id: messageId, dishId: messageId,
       isGroup: true, items, selectedIngredientIndex: Math.max(0, Math.min(Number(draft.selectedIngredientIndex ?? action.selectedIngredientIndex) || 0, items.length - 1)),
@@ -360,10 +338,10 @@ ${foodGuidance}
       if (idMap[oldFor]) element.setAttribute('for', idMap[oldFor]);
     });
 
-    const state = editingItemState;
+    const state = state.editingItemState;
     const plateSelect = clone.querySelector(`#${idMap.editItemPlateSelect}`);
     if (plateSelect) {
-      plateSelect.innerHTML = '<option value="">Без посуду</option>' + appState.plates.map(plate =>
+      plateSelect.innerHTML = '<option value="">Без посуду</option>' + state.appState.plates.map(plate =>
         `<option value="${esc(plate.id)}">${esc(plate.name)} (−${Math.round(Number(plate.weight) || 0)} г)</option>`
       ).join('');
       plateSelect.value = state?.plateId || '';
@@ -377,7 +355,7 @@ ${foodGuidance}
     if (grossInput) setAssistantClonedInputValue(grossInput, state?.grossGrams || '');
     const dateInput = clone.querySelector(`#assistantActionDate_${messageId}`);
     if (dateInput) {
-      setAssistantClonedInputValue(dateInput, action.formDraft?.date || action.date || TODAY_KEY);
+      setAssistantClonedInputValue(dateInput, action.formDraft?.date || action.date || state.TODAY_KEY);
       dateInput.setAttribute('oninput', `updateAssistantDateTimeDisplay('${messageId}')`);
       dateInput.setAttribute('onchange', `updateAssistantDateTimeDisplay('${messageId}'); saveAssistantActionDraft('${messageId}')`);
     }
@@ -391,11 +369,11 @@ ${foodGuidance}
     return clone.outerHTML;
   }
 
-  function saveAssistantActionDraft(messageId) {
-    const message = assistantMessages.find(m => m.id === messageId);
+function saveAssistantActionDraft(messageId) {
+    const message = state.assistantMessages.find(m => m.id === messageId);
     if (!message?.action || message.action.status !== 'pending') return;
     const action = message.action;
-    const state = editingItemState?.context === 'assistant' && editingItemState.messageId === messageId ? editingItemState : null;
+    const state = state.editingItemState?.context === 'assistant' && state.editingItemState.messageId === messageId ? state.editingItemState : null;
     const date = document.getElementById(`assistantActionDate_${messageId}`);
     const time = state ? dishEditorElement('editItemTime') : document.getElementById(`assistantAction_editItemTime_${messageId}`);
     const plate = state ? dishEditorElement('editItemPlateSelect') : document.getElementById(`assistantAction_editItemPlateSelect_${messageId}`);
@@ -403,10 +381,10 @@ ${foodGuidance}
     const mealButtons = document.querySelectorAll(`#assistantAction_editMealSelector_${messageId} button.active`);
     const grams = state
       ? state.items.map(item => Math.max(1, Math.round(Number(item.grams) || 1)))
-      : action.items.map((item, index) => Math.max(1, Number(document.getElementById(`assistantActionGrams_${messageId}_${index}`)?.value) || Number(item.grams) || 1));
+      : action.items.map(item => Math.max(1, Math.round(Number(item.grams) || 1)));
     const names = state
       ? state.items.map(item => String(item.name || ''))
-      : action.items.map((item, index) => document.getElementById(`assistantActionName_${messageId}_${index}`)?.value ?? item.name);
+      : action.items.map(item => String(item.name || ''));
     if (state) {
       // Persist the current editor values as the new baseline so reopening the
       // modal keeps exact grams/macros and does not compound percentage changes.
@@ -431,7 +409,7 @@ ${foodGuidance}
     }
     action.formDraft = {
       ...(action.formDraft || {}),
-      date: date?.value || action.date || selectedDateKey,
+      date: date?.value || action.date || state.selectedDateKey,
       time: time?.value || action.time || getCurrentTimeStr(),
       meal: state?.meal || mealButtons[0]?.dataset.meal || action.formDraft?.meal || action.meal || 'snack',
       plateId: plate ? plate.value : (action.appliedPlateId || ''),
@@ -442,287 +420,37 @@ ${foodGuidance}
     persistAssistantMessages();
   }
 
-  function assistantActionCurrentGrams(messageId, action) {
-    return action.items.map((item,index) => Math.max(1, Number(document.getElementById(`assistantActionGrams_${messageId}_${index}`)?.value) || Number(item.grams) || 1));
-  }
-
-  function assistantActionPieMarkup(items, grams, selectedIndex) {
-    const total = Math.max(1, grams.reduce((sum,value) => sum + value, 0));
-    let angle = -Math.PI / 2;
-    const parts = ['<circle cx="120" cy="120" r="111" fill="#D7D4CF" opacity=".14"/>'];
-    items.forEach((entry,index) => {
-      const share = Math.max(0, Number(grams[index]) || 0) / total;
-      const sweep = Math.PI * 2 * share;
-      const start = angle, end = angle + sweep;
-      const selected = index === selectedIndex;
-      const radius = selected ? 101 : 96;
-      if (share >= .9999) {
-        parts.push(`<circle cx="120" cy="120" r="${radius}" fill="${DISH_SLICE_COLORS[index % DISH_SLICE_COLORS.length]}" />`);
-        parts.push('<text class="dish-pie-label" x="120" y="120">100%</text>');
-      } else {
-        parts.push(`<path class="dish-pie-slice ${selected ? 'selected' : ''}" d="${dishSlicePath(start,end,radius)}" fill="${DISH_SLICE_COLORS[index % DISH_SLICE_COLORS.length]}" onclick="assistantActionSelectIngredient('${assistantActionActiveMessageId}',${index})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();assistantActionSelectIngredient('${assistantActionActiveMessageId}',${index})}" role="button" tabindex="0" aria-label="${esc(entry.name)} ${Math.round(share*100)} відсотків" />`);
-        if (share >= .075) {
-          const mid = start + sweep / 2;
-          const labelRadius = radius * .62;
-          const x = 120 + Math.cos(mid) * labelRadius;
-          const y = 120 + Math.sin(mid) * labelRadius;
-          parts.push(`<text class="dish-pie-label" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${Math.round(share*100)}%</text>`);
-        }
-      }
-      angle = end;
-    });
-    parts.push('<circle cx="120" cy="120" r="111" fill="none" stroke="#9A9A9F" stroke-opacity=".3" stroke-width="5"/>');
-    return parts.join('');
-  }
-
-  function refreshAssistantActionDish(messageId, updateInputs = false) {
-    const message = assistantMessages.find(m => m.id === messageId);
-    if (!message?.action) return;
-    const action = message.action;
-    const grams = assistantActionCurrentGrams(messageId, action);
-    const total = Math.max(1, grams.reduce((sum,value) => sum + value, 0));
-    const index = Math.max(0, Math.min(Number(action.selectedIngredientIndex) || 0, action.items.length - 1));
-    action.selectedIngredientIndex = index;
-    const selected = action.items[index];
-    const share = grams[index] / total * 100;
-    const svg = document.getElementById(`assistantActionPieSvg_${messageId}`);
-    if (svg) svg.innerHTML = assistantActionPieMarkup(action.items, grams, index);
-    const title = document.getElementById(`assistantActionSelectedTitle_${messageId}`);
-    const meta = document.getElementById(`assistantActionSelectedMeta_${messageId}`);
-    const shareValue = document.getElementById(`assistantActionShareValue_${messageId}`);
-    const slider = document.getElementById(`assistantActionShare_${messageId}`);
-    if (title) title.textContent = selected?.name || 'Страва';
-    if (meta) meta.textContent = selected ? `${grams[index]} г · ${formatOneDecimal(share)}% від тарілки` : '—';
-    if (shareValue) shareValue.textContent = `${Math.round(share)}%`;
-    if (slider) {
-      slider.value = String(Math.max(1, Math.min(99, Math.round(share))));
-      slider.style.setProperty('--range-progress', `${Math.max(1, Math.min(99, share))}%`);
-      slider.max = String(Math.max(1, Math.floor(100 * (total - (action.items.length - 1)) / total)));
-      slider.disabled = action.items.length < 2;
-    }
-    const count = document.getElementById(`assistantActionIngredientCount_${messageId}`);
-    if (count) count.textContent = `${action.items.length} ${action.items.length === 1 ? 'продукт' : action.items.length < 5 ? 'продукти' : 'продуктів'}`;
-    action.items.forEach((item,i) => {
-      const row = document.getElementById(`assistantActionIngredientRow_${messageId}_${i}`);
-      const pct = document.getElementById(`assistantActionPercent_${messageId}_${i}`);
-      const nameInput = document.getElementById(`assistantActionName_${messageId}_${i}`);
-      if (row) row.classList.toggle('selected', i === index);
-      if (pct) pct.textContent = `${formatOneDecimal(grams[i] / total * 100)}%`;
-      if (updateInputs && nameInput && nameInput !== document.activeElement) nameInput.value = item.name;
-    });
-  }
-
-  function assistantActionSelectIngredient(messageId, index) {
-    const message = assistantMessages.find(m => m.id === messageId);
-    if (!message?.action || !message.action.items[index]) return;
-    message.action.selectedIngredientIndex = index;
-    refreshAssistantActionDish(messageId);
-    saveAssistantActionDraft(messageId);
-  }
-
-  function assistantActionSetName(messageId, index, value) {
-    const message = assistantMessages.find(m => m.id === messageId);
-    if (!message?.action?.items[index]) return;
-    message.action.items[index].name = value;
-    if (Number(message.action.selectedIngredientIndex) === index) {
-      const title = document.getElementById(`assistantActionSelectedTitle_${messageId}`);
-      if (title) title.textContent = value.trim() || 'Без назви';
-    }
-    saveAssistantActionDraft(messageId);
-  }
-
-  function setAssistantActionIngredientShare(messageId, value) {
-    const message = assistantMessages.find(m => m.id === messageId);
-    if (!message?.action || message.action.items.length < 2) return;
-    const action = message.action;
-    const gramsNow = assistantActionCurrentGrams(messageId, action);
-    const total = gramsNow.reduce((sum,grams) => sum + grams, 0);
-    const index = Math.max(0, Math.min(Number(action.selectedIngredientIndex) || 0, action.items.length - 1));
-    const maxGrams = Math.max(1, total - (action.items.length - 1));
-    const target = Math.max(1, Math.min(maxGrams, Math.round(total * Number(value) / 100)));
-    const otherIndexes = action.items.map((_,i) => i).filter(i => i !== index);
-    const redistributed = distributeDishGrams(total - target, otherIndexes.map(i => gramsNow[i]));
-    const next = gramsNow.slice();
-    next[index] = target;
-    otherIndexes.forEach((itemIndex,n) => { next[itemIndex] = redistributed[n]; });
-    next.forEach((grams,i) => { const input = document.getElementById(`assistantActionGrams_${messageId}_${i}`); if (input) input.value = String(grams); });
-    updateAssistantActionTotal(messageId);
-  }
-
-  function selectAssistantActionMeal(messageId, mealId) {
-    const message = assistantMessages.find(m => m.id === messageId);
-    if (!message?.action) return;
-    const allowed = ['breakfast','lunch','dinner','snack'];
-    if (!allowed.includes(mealId)) return;
-    document.querySelectorAll(`#assistantActionMeal_${messageId} button`).forEach(button => button.classList.toggle('active', button.dataset.meal === mealId));
-    saveAssistantActionDraft(messageId);
-  }
-
-  function assistantActionApplyPlate(messageId, plateId, grossTotal) {
-    const message = assistantMessages.find(m => m.id === messageId);
-    if (!message?.action) return false;
-    const action = message.action;
-    const currentNames = action.items.map(item => String(item.name || ''));
-    const sourceItems = (action.grossItems || action.items).map((item,index) => ({...item, name:currentNames[index] || item.name}));
-    const safeGross = Math.max(1, Math.round(Number(grossTotal) || sourceItems.reduce((sum,item) => sum + Number(item.grams || 0),0)));
-    const plate = appState.plates.find(p => p.id === plateId) || null;
-    const tare = plate && editingItemState?.tareEligible !== false ? Math.max(0, Number(plate.weight) || 0) : 0;
-    const netTotal = safeGross - tare;
-    if (plate && action.tareEligible !== false && netTotal < sourceItems.length) {
-      showToast('Після віднімання тари має залишитися достатньо ваги для всіх інгредієнтів', '⚠️');
-      return false;
-    }
-    if (plate && action.tareEligible !== false) {
-      const exact = sourceItems.map(item => netTotal * (Number(item.grams) || 0) / sourceItems.reduce((sum,entry) => sum + (Number(entry.grams) || 0), 0));
-      const allocated = exact.map(Math.floor);
-      let remainder = netTotal - allocated.reduce((sum,value) => sum + value, 0);
-      exact.map((value,index) => ({index, fraction:value-allocated[index]})).sort((a,b) => b.fraction-a.fraction).slice(0,remainder).forEach(part => allocated[part.index]++);
-      action.items = sourceItems.map((item,index) => {
-        const originalGrams = Math.max(1, Number(item.grams) || 1);
-        const grams = Math.max(1, allocated[index]);
-        const ratio = grams / originalGrams;
-        return {...item, grams, kcal:Math.round(Number(item.kcal||0)*ratio), protein:Math.round(Number(item.protein||0)*ratio*10)/10, fat:Math.round(Number(item.fat||0)*ratio*10)/10, carb:Math.round(Number(item.carb||0)*ratio*10)/10};
-      });
-    } else {
-      action.items = sourceItems;
-    }
-    action.appliedPlateId = plate ? plate.id : null;
-    action.tareWeight = tare;
-    action.grossGrams = plate ? safeGross : null;
-    action.formDraft = {
-      ...(action.formDraft || {}),
-      plateId: plate ? plate.id : '',
-      grossGrams: plate ? safeGross : null,
-      grams: action.items.map(item => Math.max(1, Math.round(Number(item.grams) || 1))),
-      names: action.items.map(item => item.name)
-    };
-    return true;
-  }
-
-  function assistantActionPlateChanged(messageId) {
-    const message = assistantMessages.find(m => m.id === messageId);
-    if (!message?.action || message.action.status !== 'pending') return;
-    const action = message.action;
-    const select = document.getElementById(`assistantActionPlate_${messageId}`);
-    const grossInput = document.getElementById(`assistantActionGross_${messageId}`);
-    const source = action.grossItems || action.items;
-    const sourceGross = source.reduce((sum,item) => sum + Math.max(1, Number(item.grams) || 1), 0);
-    const gross = Math.max(1, Number(grossInput?.value) || Number(action.grossGrams) || sourceGross);
-    const plateId = select?.value || '';
-    if (!assistantActionApplyPlate(messageId, plateId, gross)) {
-      if (select) select.value = action.appliedPlateId || '';
-      return;
-    }
-    const row = document.getElementById(`assistantActionGrossRow_${messageId}`);
-    if (row) row.classList.toggle('hidden', !plateId);
-    if (grossInput && plateId) grossInput.value = String(gross);
-    action.selectedIngredientIndex = Math.min(Number(action.selectedIngredientIndex) || 0, action.items.length - 1);
-    action.formDraft.grams.forEach((grams,index) => { const input = document.getElementById(`assistantActionGrams_${messageId}_${index}`); if (input) input.value = String(grams); });
-    const tareLine = document.getElementById(`assistantActionTare_${messageId}`);
-    const plate = appState.plates.find(p => p.id === plateId);
-    const total = action.items.reduce((sum,item) => sum + Number(item.grams || 0),0);
-    if (tareLine) {
-      tareLine.textContent = plate ? (action.tareEligible === false ? 'Вага інгредієнтів задана окремо — тару не віднімаємо.' : `${gross} г брутто − ${Math.round(plate.weight)} г (${esc(plate.name)}) = ${Math.round(total)} г нетто`) : '';
-      tareLine.classList.toggle('hidden', !plate);
-    }
-    refreshAssistantActionDish(messageId, true);
-    updateAssistantActionTotal(messageId, false);
-  }
-
-  function assistantActionGrossChanged(messageId) {
-    const message = assistantMessages.find(m => m.id === messageId);
-    if (!message?.action) return;
-    const action = message.action;
-    const grossInput = document.getElementById(`assistantActionGross_${messageId}`);
-    const plateId = document.getElementById(`assistantActionPlate_${messageId}`)?.value || '';
-    const plate = appState.plates.find(p => p.id === plateId);
-    if (!plate) return;
-    const gross = Math.max(1, Math.round(Number(grossInput?.value) || 1));
-    const tare = action.tareEligible === false ? 0 : Math.max(0, Number(plate.weight) || 0);
-    const net = gross - tare;
-    if (net < action.items.length) {
-      showToast('Вага брутто замала для цієї тарілки', '⚠️');
-      if (grossInput) grossInput.value = String(Number(action.grossGrams) || net + tare);
-      return;
-    }
-    const current = assistantActionCurrentGrams(messageId, action);
-    const allocation = distributeDishGrams(net, current);
-    allocation.forEach((grams,index) => { const input = document.getElementById(`assistantActionGrams_${messageId}_${index}`); if (input) input.value = String(grams); });
-    action.grossGrams = gross;
-    updateAssistantActionTotal(messageId, false);
-  }
-
-  function assistantActionRemoveIngredient(messageId, index) {
-    const message = assistantMessages.find(m => m.id === messageId);
-    if (!message?.action || message.action.items.length <= 1) return;
-    saveAssistantActionDraft(messageId);
-    const action = message.action;
-    const plateId = action.formDraft?.plateId || '';
-    const gross = Number(action.formDraft?.grossGrams) || action.grossGrams || null;
-    action.items.splice(index,1);
-    if (action.grossItems?.length) action.grossItems.splice(index,1);
-    if (action.originalNames?.length) action.originalNames.splice(index,1);
-    const previousGrams = Array.isArray(action.formDraft?.grams) ? action.formDraft.grams : [];
-    previousGrams.splice(index,1);
-    action.selectedIngredientIndex = Math.max(0, Math.min(Number(action.selectedIngredientIndex) || 0, action.items.length - 1));
-    action.formDraft.grams = previousGrams;
-    if (plateId) {
-      const sourceTotal = (action.grossItems || action.items).reduce((sum,item) => sum + Number(item.grams || 0),0);
-      assistantActionApplyPlate(messageId, plateId, gross || sourceTotal);
-    }
-    const body = document.getElementById('assistantActionModalBody');
-    body.innerHTML = assistantActionModalContent(action,messageId);
-    refreshAssistantActionDish(messageId,true);
-    updateAssistantActionTotal(messageId,false);
-    saveAssistantActionDraft(messageId);
-  }
-
-  function updateAssistantActionModalViewport() {
-    const sheet = document.getElementById('assistantActionSheet');
-    if (!sheet || !assistantActionActiveMessageId) return;
-    const viewport = window.visualViewport;
-    if (viewport) {
-      const visibleHeight = Math.max(220, Math.round(viewport.height));
-      const bottomInset = Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
-      sheet.style.setProperty('--assistant-action-vh', `${visibleHeight}px`);
-      sheet.style.setProperty('--assistant-action-bottom', `${bottomInset}px`);
-    } else {
-      sheet.style.removeProperty('--assistant-action-vh');
-      sheet.style.removeProperty('--assistant-action-bottom');
-    }
-  }
-
-  function openAssistantActionModal(messageId) {
-    const message = assistantMessages.find(m => m.id === messageId);
+function openAssistantActionModal(messageId) {
+    const message = state.assistantMessages.find(m => m.id === messageId);
     if (!message?.action || message.action.status !== 'pending') return;
     if (!Array.isArray(message.action.originalNames)) message.action.originalNames = (message.action.grossItems || message.action.items).map(item => String(item.name || ''));
     closeAllOverlays();
-    assistantActionActiveMessageId = messageId;
-    editingItemState = createAssistantDishEditorState(messageId, message.action);
+    state.assistantActionActiveMessageId = messageId;
+    state.editingItemState = createAssistantDishEditorState(messageId, message.action);
     const backdrop = document.getElementById('assistantActionBackdrop');
     const sheet = document.getElementById('assistantActionSheet');
     const body = document.getElementById('assistantActionModalBody');
     const footer = document.getElementById('assistantActionModalFooter');
     body.innerHTML = assistantActionModalContent(message.action, messageId);
-    footer.innerHTML = `<div class="assistant-action-modal-actions"><button type="button" onclick="confirmAssistantFood('${messageId}')" class="assistant-action-modal-confirm">Додати до щоденника</button><button type="button" onclick="discardAssistantAction('${messageId}')" class="assistant-action-modal-cancel">Скасувати</button></div>`;
+    footer.innerHTML = `<div class="assistant-action-modal-actions"><button type="button" data-confirm-action-id="${esc(messageId)}" class="assistant-action-modal-confirm">Додати до щоденника</button><button type="button" data-discard-action-id="${esc(messageId)}" class="assistant-action-modal-cancel">Скасувати</button></div>`;
     // Assign live values after injection as well: iOS date/time controls and
     // cloned number inputs can otherwise render empty until the first edit.
     const modalDate = document.getElementById(`assistantActionDate_${messageId}`);
-    if (modalDate) modalDate.value = message.action.formDraft?.date || message.action.date || TODAY_KEY;
+    if (modalDate) modalDate.value = message.action.formDraft?.date || message.action.date || state.TODAY_KEY;
     const modalTime = dishEditorElement('editItemTime');
     if (modalTime) modalTime.value = message.action.formDraft?.time || message.action.time || getCurrentTimeStr();
     const modalGrams = dishEditorElement('editItemGrams');
-    if (modalGrams) modalGrams.value = String(editingItemState.totalGrams);
+    if (modalGrams) modalGrams.value = String(state.editingItemState.totalGrams);
     const modalGross = dishEditorElement('editItemGrossGrams');
-    if (modalGross) modalGross.value = editingItemState.grossGrams ? String(editingItemState.grossGrams) : '';
+    if (modalGross) modalGross.value = state.editingItemState.grossGrams ? String(state.editingItemState.grossGrams) : '';
     updateAssistantDateTimeDisplay(messageId);
     const plateSelect = dishEditorElement('editItemPlateSelect');
-    if (plateSelect) plateSelect.value = editingItemState.plateId || '';
+    if (plateSelect) plateSelect.value = state.editingItemState.plateId || '';
     renderDishEditor();
-    syncEditPlateUI(editingItemState.totalGrams);
-    selectEditMeal(editingItemState.meal);
+    syncEditPlateUI(state.editingItemState.totalGrams);
+    selectEditMeal(state.editingItemState.meal);
     saveAssistantActionDraft(messageId);
-    const session = ++assistantActionModalSession;
+    const session = ++state.assistantActionModalSession;
     backdrop.classList.add('visible');
     sheet.classList.add('visible');
     backdrop.setAttribute('aria-hidden', 'false');
@@ -730,21 +458,21 @@ ${foodGuidance}
     document.documentElement.classList.add('assistant-action-modal-open');
     updateAssistantActionModalViewport();
     requestAnimationFrame(() => {
-      if (session !== assistantActionModalSession || assistantActionActiveMessageId !== messageId) return;
+      if (session !== state.assistantActionModalSession || state.assistantActionActiveMessageId !== messageId) return;
       backdrop.classList.add('open');
       sheet.classList.add('open');
     });
   }
 
-  function closeAssistantActionModal(saveDraft = true) {
-    if (!assistantActionActiveMessageId) return;
-    const activeMessage = assistantMessages.find(m => m.id === assistantActionActiveMessageId);
+function closeAssistantActionModal(saveDraft = true) {
+    if (!state.assistantActionActiveMessageId) return;
+    const activeMessage = state.assistantMessages.find(m => m.id === state.assistantActionActiveMessageId);
     if (activeMessage?.action?.isConfirming) return;
-    const messageId = assistantActionActiveMessageId;
+    const messageId = state.assistantActionActiveMessageId;
     if (saveDraft) saveAssistantActionDraft(messageId);
-    if (editingItemState?.context === 'assistant' && editingItemState.messageId === messageId) editingItemState = null;
-    assistantActionActiveMessageId = null;
-    const session = ++assistantActionModalSession;
+    if (state.editingItemState?.context === 'assistant' && state.editingItemState.messageId === messageId) state.editingItemState = null;
+    state.assistantActionActiveMessageId = null;
+    const session = ++state.assistantActionModalSession;
     const backdrop = document.getElementById('assistantActionBackdrop');
     const sheet = document.getElementById('assistantActionSheet');
     if (!backdrop || !sheet) return;
@@ -758,18 +486,18 @@ ${foodGuidance}
       sheet.style.removeProperty('--assistant-action-bottom');
     }
     setTimeout(() => {
-      if (session !== assistantActionModalSession || assistantActionActiveMessageId) return;
+      if (session !== state.assistantActionModalSession || state.assistantActionActiveMessageId) return;
       backdrop.classList.remove('visible');
       sheet.classList.remove('visible');
     }, 340);
   }
 
-  function renderAssistantChat() {
-    const list = document.getElementById('assistantMessages');
+function renderAssistantChat() {
+    const list = document.getElementById('state.assistantMessages');
     const welcome = document.getElementById('assistantWelcome');
     if (!list || !welcome) return;
-    welcome.classList.toggle('hidden', assistantMessages.length > 0);
-    list.innerHTML = assistantMessages.map((message) => {
+    welcome.classList.toggle('hidden', state.assistantMessages.length > 0);
+    list.innerHTML = state.assistantMessages.map((message) => {
       const isUser = message.role === 'user';
       const bubble = `<div class="assistant-message ${isUser ? 'assistant-message-user' : 'assistant-message-bot'}">${!isUser ? '<span class="assistant-avatar assistant-avatar-small"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 13.5 9l6.2 1.5-6.2 1.5-1.5 6.2-1.5-6.2L4.3 10.5 10.5 9 12 2.8Z"/></svg></span>' : ''}<div class="min-w-0"><div class="assistant-bubble ${isUser ? 'assistant-bubble-user' : 'assistant-bubble-bot'}">${assistantFormatText(message.text)}</div>${message.hasImage ? '<div class="assistant-photo-chip">▧ Фото</div>' : ''}<div class="assistant-message-meta">${esc(message.timeLabel || '')}</div></div></div>`;
       const summary = !isUser && ['today', 'selected', '7d', '30d'].includes(message.showSummary) ? assistantSummaryCard(message.showSummary) : '';
@@ -777,46 +505,63 @@ ${foodGuidance}
       return bubble + summary + action;
     }).join('');
     const typing = document.getElementById('assistantTyping');
-    if (typing) typing.classList.toggle('hidden', !assistantBusy);
+    if (typing) typing.classList.toggle('hidden', !state.assistantBusy);
     requestAnimationFrame(scrollAssistantToBottom);
   }
 
-  function addAssistantMessage(role, text, extra = {}) {
+function addAssistantMessage(role, text, extra = {}) {
     const message = { id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, role, text: String(text || ''), timeLabel: assistantTimeLabel(), ...extra };
-    assistantMessages.push(message);
+    state.assistantMessages.push(message);
     persistAssistantMessages();
     renderAssistantChat();
     return message;
   }
 
-  function sendAssistantQuickPrompt(text) {
+function sendAssistantQuickPrompt(text) {
     const input = document.getElementById('foodPromptInput');
     input.value = text;
     updateComposerActions();
     sendAssistantMessage();
   }
 
-  async function sendAssistantMessage() {
-    if (assistantBusy) return;
+async function sendAssistantMessage() {
+    if (state.assistantBusy) return;
     const input = document.getElementById('foodPromptInput');
     const text = input.value.trim();
-    const imageDataUrl = pendingFoodImage || null;
+    const imageDataUrl = state.pendingFoodImage || null;
     if (!text && !imageDataUrl) return;
     const userMessage = addAssistantMessage('user', text || 'Проаналізуй, будь ласка, це фото.', { hasImage: !!imageDataUrl });
     input.value = '';
     removeFoodImage();
     updateComposerActions();
-    assistantBusy = true;
+    state.assistantBusy = true;
     document.getElementById('foodSubmitBtn').disabled = true;
     document.getElementById('micBtn').disabled = true;
     renderAssistantChat();
+    if (!navigator.onLine) {
+      if (!Array.isArray(state.appState.offlineQueue)) state.appState.offlineQueue = [];
+      state.appState.offlineQueue.push({
+        id: `off_ai_${Date.now()}`,
+        type: 'assistant',
+        text: text || 'Проаналізуй їжу на фото.',
+        imageDataUrl,
+        dateKey: state.selectedDateKey
+      });
+      persistState(true);
+      addAssistantMessage('assistant', 'Немає інтернету — зберіг запит у чергу. Оброблю автоматично, щойно з’явиться зв’язок.');
+      state.assistantBusy = false;
+      document.getElementById('foodSubmitBtn').disabled = false;
+      document.getElementById('micBtn').disabled = false;
+      renderAssistantChat();
+      return;
+    }
     try {
       const result = await requestAssistantResponse(text || 'Проаналізуй їжу на фото. Якщо я явно прошу занести її до щоденника, підготуй запис; інакше просто опиши побачене та приблизне КБЖВ.', imageDataUrl);
       if (result.type === 'add_food') {
-        const id = `action_${Date.now()}_${++assistantPendingCounter}`;
+        const id = `action_${Date.now()}_${++state.assistantPendingCounter}`;
         const hasSeparateItemWeights = hasMultipleExplicitFoodWeights(text);
         const sourceGrossGrams = !hasSeparateItemWeights ? parseExplicitFoodGrams(text) : null;
-        const action = { items: result.items.map(item => ({...item})), grossItems: result.items.map(item => ({...item})), originalNames: result.items.map(item => String(item.name || '')), grossGrams: result.items.reduce((sum, item) => sum + Number(item.grams || 0), 0), sourceGrossGrams, tareEligible: !hasSeparateItemWeights, meal: result.meal, time: result.time, date: result.date || selectedDateKey, status: 'pending' };
+        const action = { items: result.items.map(item => ({...item})), grossItems: result.items.map(item => ({...item})), originalNames: result.items.map(item => String(item.name || '')), grossGrams: result.items.reduce((sum, item) => sum + Number(item.grams || 0), 0), sourceGrossGrams, tareEligible: !hasSeparateItemWeights, meal: result.meal, time: result.time, date: result.date || state.selectedDateKey, status: 'pending' };
         const actionMessage = addAssistantMessage('assistant', result.reply || 'Підготував позиції для щоденника. Перевір їх перед додаванням.', { action, id });
         openAssistantActionModal(actionMessage.id);
       } else {
@@ -825,19 +570,19 @@ ${foodGuidance}
     } catch (error) {
       const message = String(error.message || 'Невідома помилка').replace(/\s+/g, ' ').slice(0, 360);
       // Restore the exact draft (including photo) so a busy/failed Gemini request is retryable.
-      assistantMessages = assistantMessages.filter(entry => entry.id !== userMessage.id);
+      state.assistantMessages = state.assistantMessages.filter(entry => entry.id !== userMessage.id);
       persistAssistantMessages();
       input.value = text;
       if (imageDataUrl) {
-        pendingFoodImage = imageDataUrl;
+        state.pendingFoodImage = imageDataUrl;
         document.getElementById('foodImagePreviewName').textContent = 'Фото страви';
         document.getElementById('foodImagePreview').classList.remove('hidden');
       }
       updateComposerActions();
       addAssistantMessage('assistant', `Не вдалося виконати запит: ${message}\n\nТвій запит залишився в полі введення — можеш повторити спробу.`);
-      if (!appState.apiKey || !appState.geminiModel) {
+      if (!state.appState.apiKey || !state.appState.geminiModel) {
         setTimeout(() => {
-          const list = document.getElementById('assistantMessages');
+          const list = document.getElementById('state.assistantMessages');
           if (list) {
             const last = list.lastElementChild;
             if (last) {
@@ -850,71 +595,30 @@ ${foodGuidance}
         }, 0);
       }
     } finally {
-      assistantBusy = false;
+      state.assistantBusy = false;
       document.getElementById('foodSubmitBtn').disabled = false;
       document.getElementById('micBtn').disabled = false;
       renderAssistantChat();
     }
   }
 
-  function updateAssistantActionTotal(messageId, syncGross = true) {
-    const msg = assistantMessages.find(m => m.id === messageId);
-    if (!msg?.action) return;
-    const action = msg.action;
-    const grams = assistantActionCurrentGrams(messageId, action);
-    const totals = assistantActionTotals(action, grams);
-    const setText = (suffix, value) => {
-      const el = document.getElementById(`assistantAction${suffix}_${messageId}`);
-      if (el) el.textContent = value;
-    };
-    setText('Total', `${Math.round(totals.grams)} г`);
-    setText('Kcal', `${Math.round(totals.kcal)}`);
-    setText('Protein', `${formatOneDecimal(totals.protein)} г`);
-    setText('Fat', `${formatOneDecimal(totals.fat)} г`);
-    setText('Carb', `${formatOneDecimal(totals.carb)} г`);
-    const plateId = document.getElementById(`assistantActionPlate_${messageId}`)?.value || '';
-    const plate = appState.plates.find(p => p.id === plateId);
-    const tareLine = document.getElementById(`assistantActionTare_${messageId}`);
-    const grossInput = document.getElementById(`assistantActionGross_${messageId}`);
-    if (plate && grossInput) {
-      const gross = syncGross && action.tareEligible !== false ? Math.round(totals.grams + Number(plate.weight || 0)) : Math.max(1, Number(grossInput.value) || totals.grams + Number(plate.weight || 0));
-      if (syncGross && action.tareEligible !== false) grossInput.value = String(gross);
-      action.grossGrams = action.tareEligible === false ? null : gross;
-      if (tareLine) {
-        tareLine.textContent = action.tareEligible === false
-          ? 'Вага інгредієнтів задана окремо — тару не віднімаємо.'
-          : `${gross} г брутто − ${Math.round(Number(plate.weight) || 0)} г (${plate.name}) = ${Math.round(totals.grams)} г нетто`;
-        tareLine.classList.remove('hidden');
-      }
-    } else {
-      if (grossInput) grossInput.value = String(Math.round(totals.grams));
-      if (tareLine) {
-        tareLine.textContent = '';
-        tareLine.classList.add('hidden');
-      }
-      action.grossGrams = null;
-    }
-    refreshAssistantActionDish(messageId);
-    saveAssistantActionDraft(messageId);
-  }
-
-  async function confirmAssistantFood(messageId) {
-    const message = assistantMessages.find(m => m.id === messageId);
+async function confirmAssistantFood(messageId) {
+    const message = state.assistantMessages.find(m => m.id === messageId);
     if (!message?.action || message.action.status !== 'pending') return;
     const action = message.action;
     if (action.isConfirming) return;
     saveAssistantActionDraft(messageId);
-    const editorState = editingItemState?.context === 'assistant' && editingItemState.messageId === messageId ? editingItemState : null;
+    const editorState = state.editingItemState?.context === 'assistant' && state.editingItemState.messageId === messageId ? state.editingItemState : null;
     const grams = editorState ? editorState.items.map(item => Number(item.grams)) : assistantActionDraftGrams(action);
     if (grams.some(value => !Number.isFinite(value) || value < 1 || value > 10000)) {
       showToast('Перевір вагу кожного інгредієнта', '⚠️');
       return;
     }
     const date = document.getElementById(`assistantActionDate_${messageId}`).value;
-    const time = (editingItemState?.context === 'assistant' ? dishEditorElement('editItemTime')?.value : document.getElementById(`assistantAction_editItemTime_${messageId}`)?.value) || getCurrentTimeStr();
+    const time = (state.editingItemState?.context === 'assistant' ? dishEditorElement('editItemTime')?.value : document.getElementById(`assistantAction_editItemTime_${messageId}`)?.value) || getCurrentTimeStr();
     const meal = editorState?.meal || action.formDraft?.meal || action.meal || 'snack';
     const plateId = editorState?.plateId || action.formDraft?.plateId || null;
-    const selectedPlate = appState.plates.find(plate => plate.id === plateId) || null;
+    const selectedPlate = state.appState.plates.find(plate => plate.id === plateId) || null;
     const netTotalGrams = grams.reduce((sum, value) => sum + Math.round(value || 0), 0);
     const draftGross = Number(editorState?.grossGrams || action.formDraft?.grossGrams || action.grossGrams || 0);
     const savedGrossGrams = selectedPlate && action.tareEligible !== false ? (draftGross || netTotalGrams + Number(selectedPlate.weight || 0)) : null;
@@ -932,7 +636,7 @@ ${foodGuidance}
       }
     });
     if (changed.length) {
-      if (!(appState.apiKey || '').trim()) { showToast('Для перерахунку змінених інгредієнтів потрібен Gemini API-ключ', '⚠️'); return; }
+      if (!(state.appState.apiKey || '').trim()) { showToast('Для перерахунку змінених інгредієнтів потрібен Gemini API-ключ', '⚠️'); return; }
       const confirmButton = document.querySelector('#assistantActionModalFooter .assistant-action-modal-confirm');
       const footerButtons = document.querySelectorAll('#assistantActionModalFooter button');
       const previousText = confirmButton?.textContent || 'Додати до щоденника';
@@ -960,11 +664,11 @@ ${foodGuidance}
       if (confirmButton) confirmButton.textContent = previousText;
       if (message.action !== action || action.status !== 'pending') return;
     }
-    if (!appState.logs[date]) appState.logs[date] = [];
+    if (!state.appState.logs[date]) state.appState.logs[date] = [];
     const dishId = `dish_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     action.items.forEach((item, index) => {
       const ratio = grams[index] / Math.max(1, Number(item.grams));
-      appState.logs[date].push({
+      state.appState.logs[date].push({
         id: `ai_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         dishId, mod: Date.now(), meal, time, name: item.name, grams: Math.round(grams[index]),
         plateId: index === 0 ? plateId : null, grossGrams: index === 0 ? savedGrossGrams : null, plateNote: index === 0 && selectedPlate && savedGrossGrams ? `${savedGrossGrams} г − ${selectedPlate.weight} г тари` : null, source: 'gemini-assistant',
@@ -975,21 +679,21 @@ ${foodGuidance}
     action.status = 'added'; action.date = date; action.time = time; action.meal = meal;
     closeAssistantActionModal(false);
     persistState(); persistAssistantMessages();
-    if (date === selectedDateKey) renderDiary();
+    if (date === state.selectedDateKey) renderDiary();
     renderAssistantChat();
     showToast(`Додано до щоденника · ${assistantDateLabel(date)}`, '✅');
   }
 
-  function assistantGoToDiary(date) {
-    if (date) selectedDateKey = date;
+function assistantGoToDiary(date) {
+    if (date) state.selectedDateKey = date;
     renderDiary();
     switchTab('diary');
   }
 
-  function discardAssistantAction(messageId) {
-    const message = assistantMessages.find(m => m.id === messageId);
+function discardAssistantAction(messageId) {
+    const message = state.assistantMessages.find(m => m.id === messageId);
     if (!message?.action || message.action.isConfirming) return;
-    if (assistantActionActiveMessageId === messageId) closeAssistantActionModal(false);
+    if (state.assistantActionActiveMessageId === messageId) closeAssistantActionModal(false);
     message.action.status = 'discarded';
     message.action = null;
     message.text += '\n\nДодавання скасовано.';
@@ -997,11 +701,46 @@ ${foodGuidance}
     renderAssistantChat();
   }
 
-  function clearAssistantChat() {
-    if (!assistantMessages.length) return;
+function clearAssistantChat() {
+    if (!state.assistantMessages.length) return;
     if (!confirm('Очистити історію чату? Записи щоденника не зміняться.')) return;
-    assistantMessages = [];
+    state.assistantMessages = [];
     persistAssistantMessages();
     renderAssistantChat();
     showToast('Історію чату очищено');
   }
+
+  document.getElementById('state.assistantMessages')?.addEventListener('click', (event) => {
+    const goBtn = event.target.closest('[data-go-diary-date]');
+    if (goBtn) { assistantGoToDiary(goBtn.dataset.goDiaryDate); return; }
+    const openBtn = event.target.closest('[data-open-action-id]');
+    if (openBtn) openAssistantActionModal(openBtn.dataset.openActionId);
+  });
+
+  document.getElementById('assistantActionModalFooter')?.addEventListener('click', (event) => {
+    const confirmBtn = event.target.closest('[data-confirm-action-id]');
+    if (confirmBtn) { confirmAssistantFood(confirmBtn.dataset.confirmActionId); return; }
+    const discardBtn = event.target.closest('[data-discard-action-id]');
+    if (discardBtn) discardAssistantAction(discardBtn.dataset.discardActionId);
+  });
+
+function initAssistantEvents() {
+  registerDishEditorCallbacks({ onSaveAssistantDraft: saveAssistantActionDraft });
+
+  document.getElementById('assistantMessages')?.addEventListener('click', (event) => {
+    const goBtn = event.target.closest('[data-go-diary-date]');
+    if (goBtn) { assistantGoToDiary(goBtn.dataset.goDiaryDate); return; }
+    const openBtn = event.target.closest('[data-open-action-id]');
+    if (openBtn) openAssistantActionModal(openBtn.dataset.openActionId);
+  });
+
+  document.getElementById('assistantActionModalFooter')?.addEventListener('click', (event) => {
+    const confirmBtn = event.target.closest('[data-confirm-action-id]');
+    if (confirmBtn) { confirmAssistantFood(confirmBtn.dataset.confirmActionId); return; }
+    const discardBtn = event.target.closest('[data-discard-action-id]');
+    if (discardBtn) discardAssistantAction(discardBtn.dataset.discardActionId);
+  });
+}
+
+window.KrykhtaAssistant = { scrollAssistantToBottom, requestAssistantResponse, saveAssistantActionDraft, openAssistantActionModal, closeAssistantActionModal, renderAssistantChat, addAssistantMessage, sendAssistantQuickPrompt, sendAssistantMessage, confirmAssistantFood, assistantGoToDiary, discardAssistantAction, clearAssistantChat, initAssistantEvents };
+})();

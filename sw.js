@@ -1,7 +1,7 @@
-/* Krykhta PWA Service Worker — v18.2.15
+/* Krykhta PWA Service Worker — v19.0.0
    Network-first for app code and documents, cache fallback for offline use.
    The new worker only activates after every required app file is available. */
-const CACHE = 'krykhta-v18.2.15';
+const CACHE = 'krykhta-v19.0.0';
 const REQUIRED_SHELL = [
   './index.html',
   './tailwind.css',
@@ -10,6 +10,9 @@ const REQUIRED_SHELL = [
   './css/assistant.css',
   './css/ios-overrides.css',
   './manifest.webmanifest',
+  './js/nutrition-utils.js',
+  './js/storage.js',
+  './js/gemini-client.js',
   './js/core.js',
   './js/diary.js',
   './js/food-input.js',

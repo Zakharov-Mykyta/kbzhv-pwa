@@ -1,8 +1,9 @@
-  // ==================== CONSTANTS & HISTORICAL DATA ====================
-  const APP_VERSION = '18.2.15';
-  let TODAY_KEY = toDateKey(new Date());
+(() => {
+const { toDateKey, parseDateKey, shiftKey, esc, formatSpacedInt, formatOneDecimal, getCurrentTimeStr } = window.KrykhtaUtils;
+const { loadPersistedRecords, saveAppStateRecord, saveAssistantRecord } = window.KrykhtaStorage;
+const APP_VERSION = '19.0.0';
 
-  const DEFAULT_GEMINI_PROMPT = `Ти — уважний шеф для щоденного обліку харчування. Проаналізуй повідомлення користувача українською мовою та, якщо додано фото, саме фото разом із текстом. Перетвори дані на список з'їдених або випитих позицій.
+const DEFAULT_GEMINI_PROMPT = `Ти — уважний шеф для щоденного обліку харчування. Проаналізуй повідомлення користувача українською мовою та, якщо додано фото, саме фото разом із текстом. Перетвори дані на список з'їдених або випитих позицій.
 
 Правила:
 1. Розбий повідомлення на окремі продукти/інгредієнти. Усі продукти, перелічені в одному запиті, вважай складниками ОДНІЄЇ страви на ОДНІЙ тарілці, якщо користувач явно не описав кілька окремих прийомів їжі.
@@ -15,245 +16,211 @@
 8. Якщо користувач указав загальну вагу кількох позицій, сума grams у всіх елементах має дорівнювати цій вазі; розподіли її між позиціями пропорційно реалістичній порції.
 9. Відповідай виключно коректним JSON-масивом без Markdown, пояснень чи тексту до/після JSON.
 
-Кожен елемент JSON-масиву — окремий інгредієнт спільної страви. Застосунок об'єднає всі елементи одного запиту в одну картку-тарілку, але збереже окремі назву, грами й КБЖВ кожного інгредієнта. Формат кожного елемента: {"name":"назва","meal":"breakfast|lunch|dinner|snack","grams":100,"kcal":150,"protein":5,"fat":4,"carb":20}. Усі числові значення мають бути невід'ємними числами. Не повертай одиниці вимірювання всередині чисел.`;
+Кожен елемент JSON-масиву — окремий інгредінт спільної страви. Застосунок об'єднає всі елементи одного запиту в одну картку-тарілку, але збереже окремі назву, грами й КБЖВ кожного інгредієнта. Формат кожного елемента: {"name":"назва","meal":"breakfast|lunch|dinner|snack","grams":100,"kcal":150,"protein":5,"fat":4,"carb":20}. Усі числові значення мають бути невід'ємними числами. Не повертай одиниці вимірювання всередині чисел.`;
 
-  const MEAL_META = [
-    { id: 'breakfast', title: 'Сніданок', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h18M5 13a7 7 0 0 1 14 0M12 3v2M4.9 6.1l1.4 1.4M19.1 6.1l-1.4 1.4"/></svg>' },
-    { id: 'lunch', title: 'Обід', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>' },
-    { id: 'dinner', title: 'Вечеря', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.7 8.7 0 1 0 20.5 15.5Z"/><path d="M16.5 4.5v3M15 6h3"/></svg>' },
-    { id: 'snack', title: 'Перекуси', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h12v8a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V8Z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3c-1 1 .8 1.4 0 2.7M12 3c-1 1 .8 1.4 0 2.7"/></svg>' }
-  ];
+const MEAL_META = [
+  { id: 'breakfast', title: 'Сніданок', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h18M5 13a7 7 0 0 1 14 0M12 3v2M4.9 6.1l1.4 1.4M19.1 6.1l-1.4 1.4"/></svg>' },
+  { id: 'lunch', title: 'Обід', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>' },
+  { id: 'dinner', title: 'Вечеря', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.7 8.7 0 1 0 20.5 15.5Z"/><path d="M16.5 4.5v3M15 6h3"/></svg>' },
+  { id: 'snack', title: 'Перекуси', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h12v8a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V8Z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3c-1 1 .8 1.4 0 2.7M12 3c-1 1 .8 1.4 0 2.7"/></svg>' }
+];
 
-  const UK_MONTHS_GEN = [
-    'січ.', 'лют.', 'бер.', 'квіт.', 'трав.', 'черв.',
-    'лип.', 'серп.', 'вер.', 'жовт.', 'лист.', 'груд.'
-  ];
+const UK_MONTHS_GEN = [
+  'січ.', 'лют.', 'бер.', 'квіт.', 'трав.', 'черв.',
+  'лип.', 'серп.', 'вер.', 'жовт.', 'лист.', 'груд.'
+];
 
-  const UK_MONTHS_NOM = [
-    'Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень',
-    'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'
-  ];
+const UK_MONTHS_NOM = [
+  'Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень',
+  'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'
+];
 
-  const UK_WEEKDAYS = ['Неділя', 'Понеділок', 'Вівторок', 'Середа', 'Четвер', 'Пʼятниця', 'Субота'];
-  const WEEK_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+const UK_WEEKDAYS = ['Неділя', 'Понеділок', 'Вівторок', 'Середа', 'Четвер', 'Пʼятниця', 'Субота'];
 
+const DEFAULT_DATA = {
+  targets: { kcal: 1800, protein: 115, fat: 65, carb: 170 },
+  calorieDisplayMode: 'remaining',
+  trackersEnabled: true,
+  apiKey: '',
+  geminiModel: '',
+  geminiPrompt: DEFAULT_GEMINI_PROMPT,
+  gdrive: { clientId: '', connected: false, autoSync: true, lastSync: '', needsAuth: false },
+  autoBackup: { enabled: false, lastDate: '', fileName: '' },
+  tombstones: {},
+  settingsMod: 0,
+  plates: [
+    { id: 'p1', name: 'Біла глибока', weight: 420 },
+    { id: 'p2', name: 'Плоска велика', weight: 510 },
+    { id: 'p3', name: 'Піала для сніданку', weight: 240 }
+  ],
+  selectedPlateId: null,
+  favorites: [],
+  waterLogs: {},
+  weightLogs: {},
+  offlineQueue: [],
+  logs: {}
+};
 
-  const DEFAULT_DATA = {
-    targets: { kcal: 1800, protein: 115, fat: 65, carb: 170 },
-    calorieDisplayMode: 'remaining',
-    apiKey: '',
-    geminiModel: '',
-    geminiPrompt: DEFAULT_GEMINI_PROMPT,
-    gdrive: { clientId: '', connected: false, autoSync: true, lastSync: '', needsAuth: false },
-    tombstones: {},
-    settingsMod: 0,
-    plates: [
-      { id: 'p1', name: 'Біла глибока', weight: 420 },
-      { id: 'p2', name: 'Плоска велика', weight: 510 },
-      { id: 'p3', name: 'Піала для сніданку', weight: 240 }
-    ],
-    selectedPlateId: null,
-    logs: {}
-  };
+const todayKey = toDateKey(new Date());
 
-  let appState = loadState();
-  let selectedDateKey = TODAY_KEY;
-  let calendarViewDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  let statPeriod = '7d';
-  let statMacro = 'kcal';
-  let editingItemState = null;
-  let pendingFoodRequest = null;
-  let pendingFoodImage = null;
-  let barcodeScannerInstance = null;
-  let barcodeScannerStarting = false;
-  let barcodeStartPromise = null;
-  let barcodeStopPromise = null;
-  let barcodeActiveStream = null;
-  let barcodeSessionId = 0;
-  let barcodeResumePending = false;
-  let barcodeResultHandled = false;
-  let scannedProduct = null;
-  let barcodeLibraryPromise = null;
-  let geminiAvailableModels = [];
-  let isParsingFood = false;
-  let targetsInputsDirty = false;
-  let geminiInputsDirty = false;
-  let assistantMessages = loadAssistantMessages();
-  let assistantBusy = false;
-  let assistantPendingCounter = 0;
-  let assistantActionActiveMessageId = null;
-  let assistantActionModalSession = 0;
+const state = {
+  TODAY_KEY: todayKey,
+  appState: JSON.parse(JSON.stringify(DEFAULT_DATA)),
+  selectedDateKey: todayKey,
+  calendarViewDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  statPeriod: '7d',
+  statMacro: 'kcal',
+  editingItemState: null,
+  pendingFoodRequest: null,
+  pendingFoodImage: null,
+  geminiAvailableModels: [],
+  isParsingFood: false,
+  targetsInputsDirty: false,
+  geminiInputsDirty: false,
+  assistantMessages: [],
+  assistantBusy: false,
+  assistantPendingCounter: 0,
+  assistantActionActiveMessageId: null,
+  assistantActionModalSession: 0,
+  settingsHashCache: null
+};
 
-  // One shared diary-editor DOM contract is used by both the diary sheet and the
-  // assistant confirmation sheet. Only the IDs differ; classes and layout stay identical.
-  function dishEditorElement(id) {
-    const state = editingItemState;
-    if (state?.context !== 'assistant') return document.getElementById(id);
-    const messageId = state.messageId;
-    const ids = {
-      editDishEditor: `assistantAction_editDishEditor_${messageId}`,
-      dishPieSvg: `assistantAction_dishPieSvg_${messageId}`,
-      dishSelectedTitle: `assistantAction_dishSelectedTitle_${messageId}`,
-      dishSelectedMeta: `assistantAction_dishSelectedMeta_${messageId}`,
-      dishShareValue: `assistantAction_dishShareValue_${messageId}`,
-      dishShareSlider: `assistantAction_dishShareSlider_${messageId}`,
-      dishIngredientCount: `assistantAction_dishIngredientCount_${messageId}`,
-      dishIngredientsList: `assistantAction_dishIngredientsList_${messageId}`,
-      editItemPlateSelect: `assistantAction_editItemPlateSelect_${messageId}`,
-      editGrossRow: `assistantAction_editGrossRow_${messageId}`,
-      editItemGrossGrams: `assistantAction_editItemGrossGrams_${messageId}`,
-      editItemGrams: `assistantAction_editItemGrams_${messageId}`,
-      editItemSlider: `assistantAction_editItemSlider_${messageId}`,
-      editTareFormulaHint: `assistantAction_editTareFormulaHint_${messageId}`,
-      previewKcal: `assistantAction_previewKcal_${messageId}`,
-      previewProtein: `assistantAction_previewProtein_${messageId}`,
-      previewFat: `assistantAction_previewFat_${messageId}`,
-      previewCarb: `assistantAction_previewCarb_${messageId}`,
-      editMealSelector: `assistantAction_editMealSelector_${messageId}`,
-      editItemTime: `assistantAction_editItemTime_${messageId}`
+let syncScheduler = () => {};
+let overlayCloser = () => {};
+
+function registerSyncScheduler(fn) {
+  syncScheduler = fn;
+}
+
+function registerOverlayCloser(fn) {
+  overlayCloser = fn;
+}
+
+function settingsHash() {
+  const s = state.appState;
+  return JSON.stringify([s.targets, s.plates, s.calorieDisplayMode, s.trackersEnabled]);
+}
+
+async function initCoreState() {
+  const { state: savedState, assistant } = await loadPersistedRecords();
+  if (savedState && typeof savedState === 'object') {
+    const { reminders: legacyReminders, ...savedData } = savedState;
+    state.appState = {
+      ...JSON.parse(JSON.stringify(DEFAULT_DATA)),
+      ...savedData,
+      gdrive: { ...DEFAULT_DATA.gdrive, ...(savedData.gdrive || {}) },
+      autoBackup: { ...DEFAULT_DATA.autoBackup, ...(savedData.autoBackup || {}) }
     };
-    return document.getElementById(ids[id] || id);
   }
-
-  function loadAssistantMessages() {
-    try {
-      const raw = localStorage.getItem('foodnoms_assistant_chat_v1');
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed.filter(m => m && ['user', 'assistant'].includes(m.role)).slice(-40) : [];
-    } catch (e) { return []; }
+  if (Array.isArray(assistant)) {
+    state.assistantMessages = assistant
+      .filter(m => m && ['user', 'assistant'].includes(m.role))
+      .slice(-40);
   }
+  state.settingsHashCache = settingsHash();
+}
 
-  function persistAssistantMessages() {
-    assistantMessages = assistantMessages.slice(-40);
-    try { localStorage.setItem('foodnoms_assistant_chat_v1', JSON.stringify(assistantMessages)); } catch (e) {}
+function persistState(skipSync = false) {
+  const h = settingsHash();
+  if (h !== state.settingsHashCache) {
+    if (state.settingsHashCache !== null) state.appState.settingsMod = Date.now();
+    state.settingsHashCache = h;
   }
+  saveAppStateRecord(state.appState);
+  if (!skipSync) syncScheduler();
+}
 
-  const VOICE_SAMPLES = [
-    'На вечерю гречка із вареним філе 840 г',
-    'На обід борщ 350 г і два шматочки хліба',
-    'Сніданок сир кисломолочний 200 г з медом 15 г'
-  ];
-  let voiceSampleCursor = 0;
+function persistAssistantMessages() {
+  state.assistantMessages = state.assistantMessages.slice(-40);
+  saveAssistantRecord(state.assistantMessages);
+}
 
-  // ==================== STORAGE & HELPERS ====================
-  function loadState() {
-    try {
-      const saved = localStorage.getItem('foodnoms_ua_v5');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const { reminders: legacyReminders, ...savedData } = parsed;
-        return {
-          ...JSON.parse(JSON.stringify(DEFAULT_DATA)),
-          ...savedData,
-          gdrive: { ...DEFAULT_DATA.gdrive, ...(savedData.gdrive || {}) }
-        };
-      }
-    } catch (e) {}
-    return JSON.parse(JSON.stringify(DEFAULT_DATA));
+function dishEditorElement(id) {
+  const editState = state.editingItemState;
+  if (editState?.context !== 'assistant') return document.getElementById(id);
+  const messageId = editState.messageId;
+  const ids = {
+    editDishEditor: `assistantAction_editDishEditor_${messageId}`,
+    dishPieSvg: `assistantAction_dishPieSvg_${messageId}`,
+    dishSelectedTitle: `assistantAction_dishSelectedTitle_${messageId}`,
+    dishSelectedMeta: `assistantAction_dishSelectedMeta_${messageId}`,
+    dishShareValue: `assistantAction_dishShareValue_${messageId}`,
+    dishShareSlider: `assistantAction_dishShareSlider_${messageId}`,
+    dishIngredientCount: `assistantAction_dishIngredientCount_${messageId}`,
+    dishIngredientsList: `assistantAction_dishIngredientsList_${messageId}`,
+    editItemPlateSelect: `assistantAction_editItemPlateSelect_${messageId}`,
+    editGrossRow: `assistantAction_editGrossRow_${messageId}`,
+    editItemGrossGrams: `assistantAction_editItemGrossGrams_${messageId}`,
+    editItemGrams: `assistantAction_editItemGrams_${messageId}`,
+    editItemSlider: `assistantAction_editItemSlider_${messageId}`,
+    editTareFormulaHint: `assistantAction_editTareFormulaHint_${messageId}`,
+    previewKcal: `assistantAction_previewKcal_${messageId}`,
+    previewProtein: `assistantAction_previewProtein_${messageId}`,
+    previewFat: `assistantAction_previewFat_${messageId}`,
+    previewCarb: `assistantAction_previewCarb_${messageId}`,
+    editMealSelector: `assistantAction_editMealSelector_${messageId}`,
+    editItemTime: `assistantAction_editItemTime_${messageId}`
+  };
+  return document.getElementById(ids[id] || id);
+}
+
+function updateMacroRing(ringId, valueId, targetId, current, target, color, unit, isCalories = false) {
+  const ring = document.getElementById(ringId);
+  const value = document.getElementById(valueId);
+  const targetLabel = document.getElementById(targetId);
+  const safeCurrent = Math.max(0, Number(current) || 0);
+  const safeTarget = Math.max(1, Number(target) || 1);
+  const circumference = 2 * Math.PI * 32;
+  const ratio = Math.min(1, safeCurrent / safeTarget);
+  if (ring) {
+    ring.style.strokeDasharray = circumference.toFixed(2);
+    ring.style.strokeDashoffset = (circumference * (1 - ratio)).toFixed(2);
+    ring.style.stroke = safeCurrent > safeTarget ? '#FF9F0A' : color;
   }
-
-  let _settingsHash = null;
-  const settingsHash = () => JSON.stringify([appState.targets, appState.plates, appState.calorieDisplayMode]);
-  function persistState(skipSync) {
-    const h = settingsHash();
-    if (h !== _settingsHash) { if (_settingsHash !== null) appState.settingsMod = Date.now(); _settingsHash = h; }
-    try {
-      localStorage.setItem('foodnoms_ua_v5', JSON.stringify(appState));
-    } catch (e) {}
-    if (!skipSync) scheduleSync();
+  if (value) {
+    value.textContent = isCalories ? formatSpacedInt(safeCurrent).replace(/\s/g, '') : formatOneDecimal(safeCurrent);
+    value.setAttribute('aria-label', `${formatOneDecimal(safeCurrent)} ${unit}`);
   }
+  if (targetLabel) targetLabel.textContent = `ціль ${formatSpacedInt(safeTarget)} ${unit}`;
+}
 
-  function toDateKey(d) {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
+let toastTimer = null;
+let currentUndoHandler = null;
+
+function showToast(text, icon = '✅', options = null) {
+  const toast = document.getElementById('iosToast');
+  const undoBtn = document.getElementById('toastUndoBtn');
+  document.getElementById('toastText').textContent = text;
+  document.getElementById('toastIcon').textContent = icon;
+  currentUndoHandler = typeof options?.onUndo === 'function' ? options.onUndo : null;
+  if (undoBtn) {
+    undoBtn.textContent = options?.actionLabel || 'Скасувати';
+    undoBtn.classList.toggle('hidden', !currentUndoHandler);
+    toast.style.pointerEvents = currentUndoHandler ? 'auto' : 'none';
+    undoBtn.onclick = () => {
+      const fn = currentUndoHandler;
+      currentUndoHandler = null;
+      clearTimeout(toastTimer);
+      toast.classList.remove('show');
+      undoBtn.classList.add('hidden');
+      toast.style.pointerEvents = 'none';
+      if (fn) fn();
+    };
   }
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.classList.remove('show');
+    if (undoBtn) undoBtn.classList.add('hidden');
+    toast.style.pointerEvents = 'none';
+    currentUndoHandler = null;
+  }, currentUndoHandler ? 5000 : 2500);
+}
 
-  function shiftKey(key, days) {
-    const d = parseDateKey(key); d.setDate(d.getDate() + days); return toDateKey(d);
-  }
+function closeAllOverlays() {
+  overlayCloser();
+}
 
-  function esc(v) {
-    return String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  }
 
-  function parseDateKey(key) {
-    const [y, m, d] = key.split('-').map(Number);
-    return new Date(y, m - 1, d);
-  }
-
-  function formatSpacedInt(num) {
-    return Math.round(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  }
-
-  function formatOneDecimal(num) {
-    return (Math.round(num * 10) / 10).toFixed(1).replace(/\.0$/, '');
-  }
-
-  function updateMacroRing(ringId, valueId, targetId, current, target, color, unit, isCalories = false) {
-    const ring = document.getElementById(ringId);
-    const value = document.getElementById(valueId);
-    const targetLabel = document.getElementById(targetId);
-    const safeCurrent = Math.max(0, Number(current) || 0);
-    const safeTarget = Math.max(1, Number(target) || 1);
-    const circumference = 2 * Math.PI * 32;
-    const ratio = Math.min(1, safeCurrent / safeTarget);
-    if (ring) {
-      ring.style.strokeDasharray = circumference.toFixed(2);
-      ring.style.strokeDashoffset = (circumference * (1 - ratio)).toFixed(2);
-      ring.style.stroke = safeCurrent > safeTarget ? '#FF9F0A' : color;
-    }
-    if (value) {
-      value.textContent = isCalories ? formatSpacedInt(safeCurrent).replace(/\s/g, '') : formatOneDecimal(safeCurrent);
-      value.setAttribute('aria-label', `${formatOneDecimal(safeCurrent)} ${unit} спожито`);
-    }
-    if (targetLabel) targetLabel.textContent = `ціль ${formatSpacedInt(safeTarget)} ${unit}`;
-  }
-
-  function getCurrentTimeStr() {
-    const now = new Date();
-    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  }
-
-  function showToast(text, icon = '✅') {
-    const toast = document.getElementById('iosToast');
-    document.getElementById('toastText').textContent = text;
-    document.getElementById('toastIcon').textContent = icon;
-    toast.classList.add('show');
-    clearTimeout(window._toastTimer);
-    window._toastTimer = setTimeout(() => toast.classList.remove('show'), 2500);
-  }
-
-  // ==================== CLOSE ALL POPOVERS & SHEETS ====================
-  function closeAllOverlays() {
-    const periodMenu = document.getElementById('periodDropdownMenu');
-    if (periodMenu) periodMenu.classList.add('hidden');
-    closeAssistantActionModal();
-    closeFoodRequestSheet();
-    closeEditSheet();
-    closeCalendarSheet();
-    if (document.getElementById('barcodeSheet')?.classList.contains('open')) closeBarcodeSheet();
-  }
-
-  document.addEventListener('click', (e) => {
-    const plateWrap = document.getElementById('plateSelectorWrapper');
-    if (plateWrap && !plateWrap.contains(e.target)) {
-      document.getElementById('plateDropdownMenu').classList.add('hidden');
-    }
-    const periodWrap = document.getElementById('periodDropdownWrapper');
-    if (periodWrap && !periodWrap.contains(e.target)) {
-      document.getElementById('periodDropdownMenu').classList.add('hidden');
-    }
-  });
-
-  // ==================== CALORIE DISPLAY MODE ====================
-  function setCalorieDisplayMode(mode) {
-    appState.calorieDisplayMode = mode;
-    persistState();
-    renderDiary();
-  }
-
-  function toggleCalorieDisplayMode() {
-    setCalorieDisplayMode(appState.calorieDisplayMode === 'remaining' ? 'consumed' : 'remaining');
-  }
+window.KrykhtaCore = { toDateKey, parseDateKey, shiftKey, esc, formatSpacedInt, formatOneDecimal, getCurrentTimeStr, APP_VERSION, DEFAULT_GEMINI_PROMPT, MEAL_META, UK_MONTHS_GEN, UK_MONTHS_NOM, UK_WEEKDAYS, DEFAULT_DATA, state, registerSyncScheduler, registerOverlayCloser, settingsHash, initCoreState, persistState, persistAssistantMessages, dishEditorElement, updateMacroRing, showToast, closeAllOverlays };
+})();

@@ -1,4 +1,5 @@
-// ==================== PWA UPDATE LIFECYCLE ====================
+(() => {
+const { APP_VERSION, showToast } = window.KrykhtaCore;
 let pwaRegistration = null;
 let pwaReloading = false;
 let pwaLastUpdateCheck = 0;
@@ -74,8 +75,6 @@ async function initializePwaUpdates() {
   if (pwaAutoUpdateInitialized || !('serviceWorker' in navigator)) return;
   pwaAutoUpdateInitialized = true;
 
-  // Ignore the first controller assignment on a fresh install; reload only
-  // when an already controlled app receives a genuinely newer worker.
   let hasSeenController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hasSeenController) {
@@ -92,7 +91,6 @@ async function initializePwaUpdates() {
   try {
     pwaRegistration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
     watchPwaRegistration(pwaRegistration);
-    // Check immediately after startup; the active app remains usable meanwhile.
     await checkPwaForUpdates(true, true);
   } catch (error) {
     console.warn('[Krykhta PWA] Service worker registration failed:', error);
@@ -102,8 +100,6 @@ async function initializePwaUpdates() {
     if (!document.hidden) checkPwaForUpdates(true);
   });
   window.addEventListener('online', () => checkPwaForUpdates(true, true));
-  // GitHub Pages deployments can complete after the app was opened; retry
-  // periodically while foregrounded so the new worker is picked up promptly.
   window.setInterval(() => {
     if (!document.hidden) checkPwaForUpdates(true, true);
   }, 5 * 60 * 1000);
@@ -134,7 +130,6 @@ async function updatePwaApp() {
     if (pwaRegistration.installing) await waitForWorkerInstall(pwaRegistration.installing);
     if (pwaRegistration.waiting) pwaRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
 
-    // controllerchange handles the reload. Do not issue a second reload here.
     if (previousController && navigator.serviceWorker.controller !== previousController) {
       if (status) status.textContent = 'Оновлення застосовується…';
       return;
@@ -155,3 +150,6 @@ async function updatePwaApp() {
     if (button) button.disabled = false;
   }
 }
+
+window.KrykhtaPwa = { checkPwaForUpdates, initializePwaUpdates, updatePwaApp };
+})();

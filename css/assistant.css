@@ -97,25 +97,6 @@
       .assistant-action-modal-footer { border-radius:0 0 26px 26px; }
     }
     @media (prefers-reduced-motion:reduce) { .assistant-action-sheet,.assistant-action-backdrop { transition:none !important; } }
-    @media (max-width:360px) {
-      .assistant-action-modal-header { padding-inline:16px; }
-      .assistant-action-modal-body { padding-inline:14px; }
-      .assistant-action-modal-footer { padding-inline:14px; }
-      .assistant-action-modal-actions > button { font-size:14px; }
-      .assistant-action-ingredient-row { gap:5px; padding:7px 6px; }
-      .assistant-action-ingredient-name { font-size:13px; }
-      .assistant-action-ingredient-grams { width:60px; flex-basis:60px; font-size:13px; }
-      .assistant-action-ingredient-percent { width:38px; flex-basis:38px; font-size:11px; }
-      .assistant-action-nutrition { gap:4px; padding-inline:6px; }
-      .assistant-action-nutrition-value { font-size:14px; }
-      .assistant-action-weight-row select { max-width:61%; min-width:92px; font-size:13px; }
-    }
-    @media (min-width:640px) and (hover:hover) and (pointer:fine) {
-      .assistant-action-sheet { left:50%; right:auto; bottom:50%; width:min(600px, calc(100vw - 36px)); max-height:min(90vh, 900px); border:1px solid rgba(255,255,255,.13); border-radius:26px; padding-bottom:16px; transform:translate(-50%, calc(50% + 22px)); }
-      .assistant-action-sheet.open { transform:translate(-50%, 50%); }
-      .assistant-action-modal-footer { border-radius:0 0 26px 26px; }
-    }
-    @media (prefers-reduced-motion:reduce) { .assistant-action-sheet,.assistant-action-backdrop { transition:none !important; } }
     .assistant-summary-card { margin:9px 0 2px 35px; padding:12px; border:1px solid rgba(255,255,255,.08); border-radius:16px; background:#1C1C1E; max-width:calc(100% - 35px); }
     .assistant-summary-row { display:flex; align-items:center; gap:8px; padding:5px 0; }
     .assistant-summary-label { width:64px; flex:0 0 64px; font-size:10px; color:#A1A1AA; }

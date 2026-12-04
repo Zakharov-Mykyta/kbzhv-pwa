@@ -370,10 +370,10 @@ async function requestAssistantResponse(newUserText, imageDataUrl = null) {
   }
 
 function saveAssistantActionDraft(messageId) {
-    const message = editState.assistantMessages.find(m => m.id === messageId);
+    const message = state.assistantMessages.find(m => m.id === messageId);
     if (!message?.action || message.action.status !== 'pending') return;
     const action = message.action;
-    const editState = editState.editingItemState?.context === 'assistant' && state.editingItemState.messageId === messageId ? state.editingItemState : null;
+    const editState = state.editingItemState?.context === 'assistant' && state.editingItemState.messageId === messageId ? state.editingItemState : null;
     const date = document.getElementById(`assistantActionDate_${messageId}`);
     const time = editState ? dishEditorElement('editItemTime') : document.getElementById(`assistantAction_editItemTime_${messageId}`);
     const plate = editState ? dishEditorElement('editItemPlateSelect') : document.getElementById(`assistantAction_editItemPlateSelect_${messageId}`);
@@ -419,6 +419,21 @@ function saveAssistantActionDraft(messageId) {
     };
     persistAssistantMessages();
   }
+
+function updateAssistantActionModalViewport() {
+  const sheet = document.getElementById('assistantActionSheet');
+  if (!sheet || !state.assistantActionActiveMessageId) return;
+  const viewport = window.visualViewport;
+  if (viewport) {
+    const visibleHeight = Math.max(220, Math.round(viewport.height));
+    const bottomInset = Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
+    sheet.style.setProperty('--assistant-action-vh', `${visibleHeight}px`);
+    sheet.style.setProperty('--assistant-action-bottom', `${bottomInset}px`);
+  } else {
+    sheet.style.removeProperty('--assistant-action-vh');
+    sheet.style.removeProperty('--assistant-action-bottom');
+  }
+}
 
 function openAssistantActionModal(messageId) {
     const message = state.assistantMessages.find(m => m.id === messageId);
@@ -742,5 +757,5 @@ function initAssistantEvents() {
   });
 }
 
-window.KrykhtaAssistant = { scrollAssistantToBottom, requestAssistantResponse, saveAssistantActionDraft, openAssistantActionModal, closeAssistantActionModal, renderAssistantChat, addAssistantMessage, sendAssistantQuickPrompt, sendAssistantMessage, confirmAssistantFood, updateAssistantDateTimeDisplay, assistantGoToDiary, discardAssistantAction, clearAssistantChat, initAssistantEvents };
+window.KrykhtaAssistant = { scrollAssistantToBottom, requestAssistantResponse, saveAssistantActionDraft, openAssistantActionModal, closeAssistantActionModal, renderAssistantChat, addAssistantMessage, sendAssistantQuickPrompt, sendAssistantMessage, confirmAssistantFood, updateAssistantDateTimeDisplay, assistantGoToDiary, discardAssistantAction, clearAssistantChat, updateAssistantActionModalViewport, initAssistantEvents };
 })();

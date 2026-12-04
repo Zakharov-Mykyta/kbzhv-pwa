@@ -493,7 +493,7 @@ function closeAssistantActionModal(saveDraft = true) {
   }
 
 function renderAssistantChat() {
-    const list = document.getElementById('state.assistantMessages');
+    const list = document.getElementById('assistantMessages');
     const welcome = document.getElementById('assistantWelcome');
     if (!list || !welcome) return;
     welcome.classList.toggle('hidden', state.assistantMessages.length > 0);
@@ -582,7 +582,7 @@ async function sendAssistantMessage() {
       addAssistantMessage('assistant', `Не вдалося виконати запит: ${message}\n\nТвій запит залишився в полі введення — можеш повторити спробу.`);
       if (!state.appState.apiKey || !state.appState.geminiModel) {
         setTimeout(() => {
-          const list = document.getElementById('state.assistantMessages');
+          const list = document.getElementById('assistantMessages');
           if (list) {
             const last = list.lastElementChild;
             if (last) {
@@ -710,7 +710,7 @@ function clearAssistantChat() {
     showToast('Історію чату очищено');
   }
 
-  document.getElementById('state.assistantMessages')?.addEventListener('click', (event) => {
+  document.getElementById('assistantMessages')?.addEventListener('click', (event) => {
     const goBtn = event.target.closest('[data-go-diary-date]');
     if (goBtn) { assistantGoToDiary(goBtn.dataset.goDiaryDate); return; }
     const openBtn = event.target.closest('[data-open-action-id]');

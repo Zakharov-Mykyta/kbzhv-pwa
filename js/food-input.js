@@ -5,8 +5,10 @@ const { buildGeminiSystemInstruction, geminiRequest } = window.KrykhtaGemini;
 const { renderDiary, closeCalendarSheet } = window.KrykhtaDiary;
 const { switchTab } = window.KrykhtaDashboard;
 let closeEditSheetHandler = () => {};
-function registerFoodInputCallbacks({ onCloseEditSheet }) {
+let sendMessageHandler = () => {};
+function registerFoodInputCallbacks({ onCloseEditSheet, onSendMessage }) {
   if (onCloseEditSheet) closeEditSheetHandler = onCloseEditSheet;
+  if (onSendMessage) sendMessageHandler = onSendMessage;
 }
 
 function quickAddItem(name, grams, kcal, protein, fat, carb, meal) {
@@ -401,30 +403,34 @@ function imageFileToDataUrl(file, maxDimension = 1600, quality = 0.82) {
 
 function removeFoodImage() {
   state.pendingFoodImage = null;
-  const preview = document.getElementById('foodPhotoPreview');
-  const thumb = document.getElementById('foodPhotoThumb');
-  const cameraInput = document.getElementById('foodCameraInput');
-  const libraryInput = document.getElementById('foodLibraryInput');
-  if (thumb) thumb.removeAttribute('src');
-  if (preview) preview.classList.add('hidden');
-  if (cameraInput) cameraInput.value = '';
-  if (libraryInput) libraryInput.value = '';
+  ['foodCameraInput', 'foodGalleryInput'].forEach(id => {
+    const input = document.getElementById(id);
+    if (input) input.value = '';
+  });
+  document.getElementById('foodImagePreview')?.classList.add('hidden');
+  const nameEl = document.getElementById('foodImagePreviewName');
+  if (nameEl) nameEl.textContent = '';
   updateComposerActions();
 }
 
-async function handleFoodImageSelection(event) {
-  const file = event.target.files?.[0];
+function handleFoodImageSelection(event) {
+  const input = event.target;
+  const file = input.files && input.files[0];
+  input.value = '';
   if (!file) return;
-  try {
-    state.pendingFoodImage = await imageFileToDataUrl(file);
-    document.getElementById('foodPhotoThumb').src = state.pendingFoodImage;
-    document.getElementById('foodPhotoName').textContent = file.name || 'Фото страви';
-    document.getElementById('foodPhotoPreview').classList.remove('hidden');
-    updateComposerActions();
-    showToast('Фото додано — натисни надіслати', '📷');
-  } catch (error) {
-    showToast(error.message || 'Не вдалося обробити фото', '⚠️');
-  }
+  (async () => {
+    try {
+      state.pendingFoodImage = await imageFileToDataUrl(file);
+      const nameEl = document.getElementById('foodImagePreviewName');
+      if (nameEl) nameEl.textContent = file.name || 'Фото страви';
+      document.getElementById('foodImagePreview')?.classList.remove('hidden');
+      updateComposerActions();
+      showToast('Фото додано', '📷');
+    } catch (error) {
+      removeFoodImage();
+      showToast(error.message || 'Не вдалося додати фото', '⚠️');
+    }
+  })();
 }
 
 function initFoodInputEvents() {
@@ -508,18 +514,24 @@ function initFoodInputEvents() {
     }
   });
 
-  document.getElementById('foodPhotoCameraBtn')?.addEventListener('click', () => {
+  document.getElementById('cameraPickBtn')?.addEventListener('click', () => {
     closeAttachmentMenu();
-    document.getElementById('foodCameraInput')?.click();
+    const cameraInput = document.getElementById('foodCameraInput');
+    if (cameraInput) { cameraInput.value = ''; cameraInput.click(); }
   });
-  document.getElementById('foodPhotoLibraryBtn')?.addEventListener('click', () => {
+  document.getElementById('galleryPickBtn')?.addEventListener('click', () => {
     closeAttachmentMenu();
-    document.getElementById('foodLibraryInput')?.click();
+    const galleryInput = document.getElementById('foodGalleryInput');
+    if (galleryInput) { galleryInput.value = ''; galleryInput.click(); }
   });
   document.getElementById('foodCameraInput')?.addEventListener('change', handleFoodImageSelection);
-  document.getElementById('foodLibraryInput')?.addEventListener('change', handleFoodImageSelection);
+  document.getElementById('foodGalleryInput')?.addEventListener('change', handleFoodImageSelection);
   document.getElementById('foodRequestGrams')?.addEventListener('input', updateFoodRequestWeightHint);
   document.getElementById('foodRequestPlateSelect')?.addEventListener('change', updateFoodRequestWeightHint);
+  document.getElementById('foodInputForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendMessageHandler();
+  });
 }
 
 window.KrykhtaFoodInput = { registerFoodInputCallbacks, quickAddItem, prefillMealHint, updateComposerActions, closeAttachmentMenu, cancelVoiceRecognitionForBackground, detectMealCategory, offlineSmartParse, parseWithGeminiIfAvailable, openFoodRequestSheet, closeFoodRequestSheet, selectFoodRequestMeal, confirmFoodRequest, imageFileToDataUrl, removeFoodImage, handleFoodImageSelection, initFoodInputEvents };

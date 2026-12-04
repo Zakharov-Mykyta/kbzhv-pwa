@@ -37,7 +37,8 @@ registerDashboardCallbacks({
 });
 
 registerFoodInputCallbacks({
-  onCloseEditSheet: closeEditSheet
+  onCloseEditSheet: closeEditSheet,
+  onSendMessage: sendAssistantMessage
 });
 
 // Expose handlers for HTML inline attributes

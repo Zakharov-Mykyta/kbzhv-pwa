@@ -119,13 +119,6 @@ function openEditSheet(itemId) {
     return Math.max(0, Number(plate.weight) || 0);
   }
 
-  function getDishEditorTareHint(gross, plate, net) {
-    if (state.editingItemState?.context === 'assistant' && state.editingItemState.tareEligible === false) {
-      return 'Вага інгредієнтів задана окремо — тару не віднімаємо.';
-    }
-    return `${gross} г брутто − ${Math.round(Number(plate?.weight) || 0)} г (${plate?.name || 'посуд'}) = ${net} г нетто`;
-  }
-
 function setDishTotalGrams(total, updateInput = true) {
     if (!state.editingItemState?.isGroup) return;
     const items = state.editingItemState.items;
@@ -142,9 +135,6 @@ function setDishTotalGrams(total, updateInput = true) {
       if (state.editingItemState.context === 'assistant' && state.editingItemState.sourceGrossGrams != null) {
         state.editingItemState.sourceGrossGrams = gross;
       }
-      const hint = dishEditorElement('editTareFormulaHint');
-      hint.textContent = getDishEditorTareHint(gross, plate, state.editingItemState.totalGrams);
-      hint.classList.remove('hidden');
     }
     renderDishEditor();
     updateEditPreview(state.editingItemState.totalGrams);
@@ -186,7 +176,6 @@ function setDishIngredientGrams(index, value) {
       const gross = state.editingItemState.totalGrams + tareWeight;
       dishEditorElement('editItemGrossGrams').value = gross;
       state.editingItemState.grossGrams = gross;
-      dishEditorElement('editTareFormulaHint').textContent = getDishEditorTareHint(gross, plate, state.editingItemState.totalGrams);
     }
     renderDishEditor();
     updateEditPreview(state.editingItemState.totalGrams);
@@ -214,7 +203,6 @@ function setDishIngredientShare(value) {
       const gross = total + tareWeight;
       dishEditorElement('editItemGrossGrams').value = gross;
       editState.grossGrams = gross;
-      dishEditorElement('editTareFormulaHint').textContent = getDishEditorTareHint(gross, plate, total);
     }
     refreshDishEditorVisuals();
     updateEditPreview(total);
@@ -249,7 +237,6 @@ function removeDishIngredient(index) {
       const gross = state.editingItemState.totalGrams + tareWeight;
       dishEditorElement('editItemGrossGrams').value = gross;
       state.editingItemState.grossGrams = gross;
-      dishEditorElement('editTareFormulaHint').textContent = getDishEditorTareHint(gross, plate, state.editingItemState.totalGrams);
     }
     renderDishEditor();
     updateEditPreview(state.editingItemState.totalGrams);
@@ -309,8 +296,8 @@ function refreshDishEditorVisuals(updateList = true) {
     if (svg) svg.innerHTML = buildDishPieSvg();
     const title = dishEditorElement('dishSelectedTitle');
     const meta = dishEditorElement('dishSelectedMeta');
-    if (title) title.textContent = selected?.name || 'Обери сектор';
-    if (meta) meta.textContent = selected ? `${selected.grams} г · ${formatOneDecimal(share)}% від тарілки` : '—';
+    if (title) title.textContent = selected?.name || '';
+    if (meta) meta.textContent = selected ? `${selected.grams} г · ${formatOneDecimal(share)}%` : '—';
     const value = dishEditorElement('dishShareValue');
     if (value) value.textContent = `${Math.round(share)}%`;
     const slider = dishEditorElement('dishShareSlider');
@@ -347,7 +334,6 @@ function syncEditPlateUI(currentNetGrams) {
     state.editingItemState.plateId = plateId;
     const plate = state.appState.plates.find(p => p.id === plateId);
     const grossRow = dishEditorElement('editGrossRow');
-    const hintEl = dishEditorElement('editTareFormulaHint');
     const net = state.editingItemState.isGroup ? getDishTotalGrams() : currentNetGrams;
 
     if (plate) {
@@ -361,13 +347,10 @@ function syncEditPlateUI(currentNetGrams) {
         dishEditorElement('editItemGrams').value = netVal;
         dishEditorElement('editItemSlider').value = Math.min(800, netVal);
       }
-      hintEl.textContent = getDishEditorTareHint(grossVal, plate, netVal);
-      hintEl.classList.remove('hidden');
       if (state.editingItemState.context === 'assistant') state.editingItemState.grossGrams = grossVal;
       updateEditPreview(state.editingItemState.isGroup ? net : netVal);
     } else {
       grossRow.classList.add('hidden');
-      hintEl.classList.add('hidden');
       state.editingItemState.grossGrams = null;
       updateEditPreview(net);
     }
@@ -426,7 +409,6 @@ function handleEditGrossInput() {
     } else {
       dishEditorElement('editItemGrams').value = netVal;
       dishEditorElement('editItemSlider').value = Math.min(800, netVal);
-      dishEditorElement('editTareFormulaHint').textContent = getDishEditorTareHint(grossVal, plate, netVal);
       updateEditPreview(netVal);
     }
     state.editingItemState.grossGrams = grossVal;
@@ -484,7 +466,6 @@ function updateEditPreview(grams) {
     if (plate) {
       const grossVal = netVal + plate.weight;
       dishEditorElement('editItemGrossGrams').value = grossVal;
-      dishEditorElement('editTareFormulaHint').textContent = `${grossVal} г брутто − ${plate.weight} г (${plate.name}) = ${netVal} г нетто`;
     }
     updateEditPreview(netVal);
   });
@@ -501,7 +482,6 @@ function updateEditPreview(grams) {
     if (plate) {
       const grossVal = netVal + plate.weight;
       dishEditorElement('editItemGrossGrams').value = grossVal;
-      dishEditorElement('editTareFormulaHint').textContent = `${grossVal} г брутто − ${plate.weight} г (${plate.name}) = ${netVal} г нетто`;
     }
     updateEditPreview(netVal);
   });

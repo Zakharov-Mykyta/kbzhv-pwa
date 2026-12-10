@@ -1,7 +1,7 @@
 (() => {
 const { toDateKey, parseDateKey, shiftKey, esc, formatSpacedInt, formatOneDecimal, getCurrentTimeStr } = window.KrykhtaUtils;
 const { loadPersistedRecords, saveAppStateRecord, saveAssistantRecord } = window.KrykhtaStorage;
-const APP_VERSION = '19.2.0';
+const APP_VERSION = '19.3.0';
 
 const DEFAULT_GEMINI_PROMPT = `Ти — уважний шеф для щоденного обліку харчування. Проаналізуй повідомлення користувача українською мовою та, якщо додано фото, саме фото разом із текстом. Перетвори дані на список з'їдених або випитих позицій.
 
@@ -153,7 +153,6 @@ function dishEditorElement(id) {
     editItemGrossGrams: `assistantAction_editItemGrossGrams_${messageId}`,
     editItemGrams: `assistantAction_editItemGrams_${messageId}`,
     editItemSlider: `assistantAction_editItemSlider_${messageId}`,
-    editTareFormulaHint: `assistantAction_editTareFormulaHint_${messageId}`,
     previewKcal: `assistantAction_previewKcal_${messageId}`,
     previewProtein: `assistantAction_previewProtein_${messageId}`,
     previewFat: `assistantAction_previewFat_${messageId}`,

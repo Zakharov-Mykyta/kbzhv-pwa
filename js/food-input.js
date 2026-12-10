@@ -194,13 +194,18 @@ function updateFoodRequestWeightHint() {
   const entered = Number(gramsInput.value);
   const plate = state.appState.plates.find(p => p.id === plateSelect.value) || null;
   if (!plate || !Number.isFinite(entered) || entered <= 0) {
-    hint.textContent = plate ? `Тара «${plate.name}» (−${plate.weight} г) відніметься від загальної ваги.` : '';
+    hint.textContent = '';
+    hint.classList.add('hidden');
     return;
   }
   const net = entered - Number(plate.weight || 0);
-  hint.textContent = net > 0
-    ? `Чиста вага їжі: ${entered} г − ${plate.weight} г (${plate.name}) = ${net} г.`
-    : `Вага менша за тару (${plate.weight} г). Перевір значення.`;
+  if (net <= 0) {
+    hint.textContent = `Вага менша за тару (${plate.weight} г).`;
+    hint.classList.remove('hidden');
+  } else {
+    hint.textContent = '';
+    hint.classList.add('hidden');
+  }
 }
 
 function openFoodRequestSheet(promptText, imageDataUrl = state.pendingFoodImage) {

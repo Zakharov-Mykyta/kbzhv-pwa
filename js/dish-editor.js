@@ -4,6 +4,8 @@ const { distributeDishGrams, parseGeminiFoodResponse } = window.KrykhtaUtils;
 const { geminiRequest } = window.KrykhtaGemini;
 const { renderDiary } = window.KrykhtaDiary;
 let saveAssistantActionDraftHandler = () => {};
+let editSheetSession = 0;
+let editSheetCloseTimer = null;
 function registerDishEditorCallbacks({ onSaveAssistantDraft }) {
   if (onSaveAssistantDraft) saveAssistantActionDraftHandler = onSaveAssistantDraft;
 }
@@ -77,6 +79,17 @@ function openEditSheet(itemId) {
     document.getElementById('editItemSlider').value = Math.min(800, isGroup ? totalGrams : item.grams);
     document.getElementById('editItemSlider').classList.toggle('hidden', isGroup);
 
+    const bd = document.getElementById('editBackdrop');
+    const sh = document.getElementById('editSheet');
+    const session = ++editSheetSession;
+    if (editSheetCloseTimer) {
+      clearTimeout(editSheetCloseTimer);
+      editSheetCloseTimer = null;
+    }
+    bd.classList.add('visible');
+    sh.classList.add('visible');
+    sh.scrollTop = 0;
+
     const activePlate = state.appState.plates.find(plate => plate.id === initialPlateId);
     dishEditorElement('editItemGrossGrams').value = firstGross || (activePlate ? totalGrams + activePlate.weight : '');
     syncEditPlateUI(totalGrams);
@@ -84,15 +97,13 @@ function openEditSheet(itemId) {
     if (isGroup) renderDishEditor();
     updateEditPreview(totalGrams);
 
-    const bd = document.getElementById('editBackdrop');
-    const sh = document.getElementById('editSheet');
-    bd.classList.add('visible');
-    sh.classList.add('visible');
     requestAnimationFrame(() => {
+      if (session !== editSheetSession) return;
+      sh.scrollTop = 0;
       bd.classList.add('open');
       sh.classList.add('open');
       requestAnimationFrame(() => {
-        if (isGroup && state.editingItemState?.isGroup) renderDishEditor();
+        if (session === editSheetSession && isGroup && state.editingItemState?.isGroup) renderDishEditor();
       });
     });
   }
@@ -259,7 +270,10 @@ function dishSlicePath(startAngle, endAngle, radius = 96) {
     const items = state.editingItemState?.items || [];
     const total = Math.max(1, getDishTotalGrams());
     let angle = -Math.PI / 2;
-    const parts = ['<circle cx="120" cy="120" r="111" fill="#D7D4CF" opacity=".14"/>'];
+    const parts = [
+      '<circle cx="120" cy="126" r="111" fill="rgba(0,0,0,.26)"/>',
+      '<circle cx="120" cy="120" r="111" fill="#D7D4CF" opacity=".14"/>'
+    ];
     items.forEach((entry,index) => {
       const share = Math.max(0, Number(entry.grams) || 0) / total;
       const sweep = Math.PI * 2 * share;
@@ -427,14 +441,17 @@ function closeEditSheet() {
     const stateBeingClosed = state.editingItemState;
     const bd = document.getElementById('editBackdrop');
     const sh = document.getElementById('editSheet');
+    const session = ++editSheetSession;
+    if (editSheetCloseTimer) clearTimeout(editSheetCloseTimer);
     bd.classList.remove('open');
     sh.classList.remove('open');
-    setTimeout(() => {
-      if (!sh.classList.contains('open')) {
-        bd.classList.remove('visible');
-        sh.classList.remove('visible');
-        if (state.editingItemState === stateBeingClosed) state.editingItemState = null;
-      }
+    editSheetCloseTimer = setTimeout(() => {
+      editSheetCloseTimer = null;
+      if (session !== editSheetSession || sh.classList.contains('open')) return;
+      sh.scrollTop = 0;
+      bd.classList.remove('visible');
+      sh.classList.remove('visible');
+      if (state.editingItemState === stateBeingClosed) state.editingItemState = null;
     }, 340);
   }
 

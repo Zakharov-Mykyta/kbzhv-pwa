@@ -220,6 +220,15 @@ window.addEventListener('DOMContentLoaded', async () => {
   initBarcodeEvents();
   initAssistantEvents();
 
+  [
+    { sheetId: 'calendarSheet', backdropId: 'calendarBackdrop', onClose: closeCalendarSheet },
+    { sheetId: 'foodRequestSheet', backdropId: 'foodRequestBackdrop', onClose: closeFoodRequestSheet },
+    { sheetId: 'editSheet', backdropId: 'editBackdrop', onClose: closeEditSheet },
+    { sheetId: 'quickLogSheet', backdropId: 'quickLogBackdrop', onClose: closeQuickLogSheet },
+    { sheetId: 'barcodeSheet', backdropId: 'barcodeBackdrop', onClose: closeBarcodeSheet },
+    { sheetId: 'assistantActionSheet', backdropId: 'assistantActionBackdrop', onClose: closeAssistantActionModal }
+  ].forEach(initSheetGrabber);
+
   renderDiary();
   renderAssistantChat();
 
@@ -282,6 +291,89 @@ window.addEventListener('online', () => {
   processOfflineQueue();
   runDailyAutoBackup(false);
 });
+
+function initSheetGrabber({ sheetId, backdropId, onClose }) {
+  const sheet = document.getElementById(sheetId);
+  const backdrop = document.getElementById(backdropId);
+  const grabber = sheet?.querySelector('.sheet-grabber');
+  if (!sheet || !grabber || typeof onClose !== 'function') return;
+
+  let activePointerId = null;
+  let startX = 0;
+  let startY = 0;
+  let startTime = 0;
+  let currentDy = 0;
+  let moved = false;
+  let suppressClickUntil = 0;
+
+  const resetDragStyles = () => {
+    sheet.classList.remove('is-dragging');
+    backdrop?.classList.remove('is-dragging');
+    sheet.style.removeProperty('--sheet-drag-y');
+    backdrop?.style.removeProperty('opacity');
+  };
+
+  grabber.addEventListener('pointerdown', (event) => {
+    if (event.button !== undefined && event.button !== 0) return;
+    if (!sheet.classList.contains('open')) return;
+    activePointerId = event.pointerId;
+    startX = event.clientX;
+    startY = event.clientY;
+    startTime = Date.now();
+    currentDy = 0;
+    moved = false;
+    sheet.classList.add('is-dragging');
+    backdrop?.classList.add('is-dragging');
+    try { grabber.setPointerCapture(event.pointerId); } catch (_) {}
+  });
+
+  grabber.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== activePointerId) return;
+    const dx = event.clientX - startX;
+    const rawDy = event.clientY - startY;
+    if (!moved && (Math.abs(dx) > 6 || Math.abs(rawDy) > 6)) moved = true;
+    currentDy = Math.max(0, rawDy);
+    sheet.style.setProperty('--sheet-drag-y', `${currentDy}px`);
+    if (backdrop) {
+      const ratio = Math.min(1, currentDy / Math.max(220, sheet.offsetHeight || 360));
+      backdrop.style.opacity = String(Math.max(0.12, 1 - ratio * 0.85));
+    }
+  });
+
+  const finishDrag = (event, cancelled = false) => {
+    if (event.pointerId !== activePointerId) return;
+    activePointerId = null;
+    try {
+      if (grabber.hasPointerCapture?.(event.pointerId)) grabber.releasePointerCapture(event.pointerId);
+    } catch (_) {}
+
+    const elapsed = Math.max(1, Date.now() - startTime);
+    const velocity = currentDy / elapsed;
+    const threshold = Math.min(120, Math.max(64, (sheet.offsetHeight || 360) * 0.22));
+    const shouldClose = !cancelled && moved && (currentDy >= threshold || (currentDy >= 24 && velocity >= 0.45));
+
+    if (moved) suppressClickUntil = Date.now() + 350;
+
+    sheet.classList.remove('is-dragging');
+    backdrop?.classList.remove('is-dragging');
+    void sheet.offsetWidth;
+    sheet.style.removeProperty('--sheet-drag-y');
+    backdrop?.style.removeProperty('opacity');
+
+    if (shouldClose) onClose();
+  };
+
+  grabber.addEventListener('pointerup', (event) => finishDrag(event, false));
+  grabber.addEventListener('pointercancel', (event) => finishDrag(event, true));
+  grabber.addEventListener('click', (event) => {
+    if (Date.now() < suppressClickUntil) {
+      event.preventDefault();
+      return;
+    }
+    resetDragStyles();
+    onClose();
+  });
+}
 
 window.KrykhtaApp = {  };
 })();

@@ -119,7 +119,41 @@
       display: block;
     }
     .bottom-sheet.open {
-      transform: translateY(0);
+      transform: translateY(var(--sheet-drag-y, 0px));
+    }
+    .bottom-sheet.is-dragging,
+    .sheet-backdrop.is-dragging {
+      transition: none !important;
+    }
+    .sheet-grabber {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: min(160px, 50%);
+      height: 30px;
+      margin: -10px auto 8px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: grab;
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .sheet-grabber:active {
+      cursor: grabbing;
+    }
+    .sheet-grabber::before {
+      content: "";
+      display: block;
+      width: 40px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.24);
+      transition: background-color 0.16s ease, transform 0.16s ease;
+    }
+    .sheet-grabber:active::before {
+      background: rgba(255, 255, 255, 0.42);
+      transform: scaleX(1.08);
     }
 
     /* Opaque Popover Menus */

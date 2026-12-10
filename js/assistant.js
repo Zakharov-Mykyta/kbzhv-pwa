@@ -458,6 +458,13 @@ function openAssistantActionModal(messageId) {
     if (modalGrams) modalGrams.value = String(state.editingItemState.totalGrams);
     const modalGross = dishEditorElement('editItemGrossGrams');
     if (modalGross) modalGross.value = state.editingItemState.grossGrams ? String(state.editingItemState.grossGrams) : '';
+    const session = ++state.assistantActionModalSession;
+    backdrop.classList.add('visible');
+    sheet.classList.add('visible');
+    body.scrollTop = 0;
+    backdrop.setAttribute('aria-hidden', 'false');
+    sheet.setAttribute('aria-hidden', 'false');
+    document.documentElement.classList.add('assistant-action-modal-open');
     updateAssistantDateTimeDisplay(messageId);
     const plateSelect = dishEditorElement('editItemPlateSelect');
     if (plateSelect) plateSelect.value = state.editingItemState.plateId || '';
@@ -465,15 +472,10 @@ function openAssistantActionModal(messageId) {
     syncEditPlateUI(state.editingItemState.totalGrams);
     selectEditMeal(state.editingItemState.meal);
     saveAssistantActionDraft(messageId);
-    const session = ++state.assistantActionModalSession;
-    backdrop.classList.add('visible');
-    sheet.classList.add('visible');
-    backdrop.setAttribute('aria-hidden', 'false');
-    sheet.setAttribute('aria-hidden', 'false');
-    document.documentElement.classList.add('assistant-action-modal-open');
     updateAssistantActionModalViewport();
     requestAnimationFrame(() => {
       if (session !== state.assistantActionModalSession || state.assistantActionActiveMessageId !== messageId) return;
+      body.scrollTop = 0;
       backdrop.classList.add('open');
       sheet.classList.add('open');
     });
@@ -502,6 +504,8 @@ function closeAssistantActionModal(saveDraft = true) {
     }
     setTimeout(() => {
       if (session !== state.assistantActionModalSession || state.assistantActionActiveMessageId) return;
+      const modalBody = document.getElementById('assistantActionModalBody');
+      if (modalBody) modalBody.scrollTop = 0;
       backdrop.classList.remove('visible');
       sheet.classList.remove('visible');
     }, 340);

@@ -1,7 +1,7 @@
-/* Krykhta PWA Service Worker — v19.0.0
+/* Krykhta PWA Service Worker — v19.2.0
    Network-first for app code and documents, cache fallback for offline use.
    The new worker only activates after every required app file is available. */
-const CACHE = 'krykhta-v19.0.0';
+const CACHE = 'krykhta-v19.2.0';
 const REQUIRED_SHELL = [
   './index.html',
   './tailwind.css',

@@ -239,6 +239,27 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && state.assistantActionActiveMessageId) closeAssistantActionModal();
 });
 
+// Prevent pinch-to-zoom and trackpad/Ctrl+wheel zoom (iOS Safari ignores user-scalable=no)
+['gesturestart', 'gesturechange', 'gestureend'].forEach(type => {
+  document.addEventListener(type, (event) => {
+    event.preventDefault();
+  }, { passive: false });
+});
+
+document.addEventListener('touchstart', (event) => {
+  if (event.touches.length > 1) event.preventDefault();
+}, { passive: false });
+
+document.addEventListener('touchmove', (event) => {
+  if (event.touches.length > 1 || (typeof event.scale === 'number' && event.scale !== 1)) {
+    event.preventDefault();
+  }
+}, { passive: false });
+
+document.addEventListener('wheel', (event) => {
+  if (event.ctrlKey) event.preventDefault();
+}, { passive: false });
+
 if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', updateAssistantActionModalViewport);
   window.visualViewport.addEventListener('scroll', updateAssistantActionModalViewport);

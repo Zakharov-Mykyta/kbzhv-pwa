@@ -226,7 +226,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     { sheetId: 'editSheet', backdropId: 'editBackdrop', onClose: closeEditSheet },
     { sheetId: 'quickLogSheet', backdropId: 'quickLogBackdrop', onClose: closeQuickLogSheet },
     { sheetId: 'barcodeSheet', backdropId: 'barcodeBackdrop', onClose: closeBarcodeSheet },
-    { sheetId: 'assistantActionSheet', backdropId: 'assistantActionBackdrop', onClose: closeAssistantActionModal }
+    { sheetId: 'assistantActionSheet', backdropId: 'assistantActionBackdrop', scrollSelector: '#assistantActionModalBody', onClose: closeAssistantActionModal }
   ].forEach(initSheetGrabber);
 
   renderDiary();
@@ -292,10 +292,11 @@ window.addEventListener('online', () => {
   runDailyAutoBackup(false);
 });
 
-function initSheetGrabber({ sheetId, backdropId, onClose }) {
+function initSheetGrabber({ sheetId, backdropId, scrollSelector, onClose }) {
   const sheet = document.getElementById(sheetId);
   const backdrop = document.getElementById(backdropId);
   const grabber = sheet?.querySelector('.sheet-grabber');
+  const scrollContainer = scrollSelector ? document.querySelector(scrollSelector) : sheet;
   if (!sheet || !grabber || typeof onClose !== 'function') return;
 
   let activePointerId = null;
@@ -306,11 +307,55 @@ function initSheetGrabber({ sheetId, backdropId, onClose }) {
   let moved = false;
   let suppressClickUntil = 0;
 
+  // Touch overscroll-to-close state when swiping down on sheet content at scrollTop === 0
+  let touchId = null;
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let touchPrevX = 0;
+  let touchPrevY = 0;
+  let accumulatedDownAtTop = 0;
+  let dragStartY = 0;
+  let dragStartTime = 0;
+  let isBodyDragging = false;
+  let bodyDragDy = 0;
+  let lockedAsHorizontal = false;
+
   const resetDragStyles = () => {
     sheet.classList.remove('is-dragging');
     backdrop?.classList.remove('is-dragging');
     sheet.style.removeProperty('--sheet-drag-y');
     backdrop?.style.removeProperty('opacity');
+  };
+
+  const applyDragProgress = (dy) => {
+    sheet.style.setProperty('--sheet-drag-y', `${dy}px`);
+    if (backdrop) {
+      const ratio = Math.min(1, dy / Math.max(220, sheet.offsetHeight || 360));
+      backdrop.style.opacity = String(Math.max(0.12, 1 - ratio * 0.85));
+    }
+  };
+
+  const commitDragEnd = (dy, elapsedMs, cancelled) => {
+    const velocity = dy / Math.max(1, elapsedMs);
+    const threshold = Math.min(120, Math.max(64, (sheet.offsetHeight || 360) * 0.22));
+    const shouldClose = !cancelled && (dy >= threshold || (dy >= 24 && velocity >= 0.45));
+
+    sheet.classList.remove('is-dragging');
+    backdrop?.classList.remove('is-dragging');
+    void sheet.offsetWidth;
+    sheet.style.removeProperty('--sheet-drag-y');
+    backdrop?.style.removeProperty('opacity');
+
+    if (shouldClose) onClose();
+  };
+
+  const hasScrolledInnerAncestor = (target) => {
+    let el = target instanceof Element ? target : null;
+    while (el && el !== scrollContainer && el !== sheet) {
+      if (el.scrollHeight > el.clientHeight && el.scrollTop > 0) return true;
+      el = el.parentElement;
+    }
+    return false;
   };
 
   grabber.addEventListener('pointerdown', (event) => {
@@ -333,38 +378,21 @@ function initSheetGrabber({ sheetId, backdropId, onClose }) {
     const rawDy = event.clientY - startY;
     if (!moved && (Math.abs(dx) > 6 || Math.abs(rawDy) > 6)) moved = true;
     currentDy = Math.max(0, rawDy);
-    sheet.style.setProperty('--sheet-drag-y', `${currentDy}px`);
-    if (backdrop) {
-      const ratio = Math.min(1, currentDy / Math.max(220, sheet.offsetHeight || 360));
-      backdrop.style.opacity = String(Math.max(0.12, 1 - ratio * 0.85));
-    }
+    applyDragProgress(currentDy);
   });
 
-  const finishDrag = (event, cancelled = false) => {
+  const finishGrabberDrag = (event, cancelled = false) => {
     if (event.pointerId !== activePointerId) return;
     activePointerId = null;
     try {
       if (grabber.hasPointerCapture?.(event.pointerId)) grabber.releasePointerCapture(event.pointerId);
     } catch (_) {}
-
-    const elapsed = Math.max(1, Date.now() - startTime);
-    const velocity = currentDy / elapsed;
-    const threshold = Math.min(120, Math.max(64, (sheet.offsetHeight || 360) * 0.22));
-    const shouldClose = !cancelled && moved && (currentDy >= threshold || (currentDy >= 24 && velocity >= 0.45));
-
     if (moved) suppressClickUntil = Date.now() + 350;
-
-    sheet.classList.remove('is-dragging');
-    backdrop?.classList.remove('is-dragging');
-    void sheet.offsetWidth;
-    sheet.style.removeProperty('--sheet-drag-y');
-    backdrop?.style.removeProperty('opacity');
-
-    if (shouldClose) onClose();
+    commitDragEnd(moved ? currentDy : 0, Date.now() - startTime, cancelled || !moved);
   };
 
-  grabber.addEventListener('pointerup', (event) => finishDrag(event, false));
-  grabber.addEventListener('pointercancel', (event) => finishDrag(event, true));
+  grabber.addEventListener('pointerup', (event) => finishGrabberDrag(event, false));
+  grabber.addEventListener('pointercancel', (event) => finishGrabberDrag(event, true));
   grabber.addEventListener('click', (event) => {
     if (Date.now() < suppressClickUntil) {
       event.preventDefault();
@@ -373,6 +401,80 @@ function initSheetGrabber({ sheetId, backdropId, onClose }) {
     resetDragStyles();
     onClose();
   });
+
+  sheet.addEventListener('touchstart', (event) => {
+    if (!sheet.classList.contains('open') || event.touches.length !== 1) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('.sheet-grabber, input, textarea, select, option')) return;
+    const touch = event.touches[0];
+    touchId = touch.identifier;
+    touchStartX = touch.clientX;
+    touchStartY = touch.clientY;
+    touchPrevX = touch.clientX;
+    touchPrevY = touch.clientY;
+    accumulatedDownAtTop = 0;
+    dragStartY = touch.clientY;
+    dragStartTime = Date.now();
+    isBodyDragging = false;
+    bodyDragDy = 0;
+    lockedAsHorizontal = false;
+  }, { passive: true });
+
+  sheet.addEventListener('touchmove', (event) => {
+    if (touchId === null || event.touches.length !== 1) return;
+    const touch = Array.from(event.touches).find(t => t.identifier === touchId);
+    if (!touch) return;
+
+    const totalDx = touch.clientX - touchStartX;
+    const totalDy = touch.clientY - touchStartY;
+    const stepDx = touch.clientX - touchPrevX;
+    const stepDy = touch.clientY - touchPrevY;
+    touchPrevX = touch.clientX;
+    touchPrevY = touch.clientY;
+
+    if (!isBodyDragging) {
+      if (lockedAsHorizontal) return;
+      if (Math.abs(totalDx) > 10 && Math.abs(totalDx) > Math.abs(totalDy)) {
+        lockedAsHorizontal = true;
+        return;
+      }
+      const atTop = (scrollContainer?.scrollTop || 0) <= 0 && !hasScrolledInnerAncestor(event.target);
+      if (atTop && stepDy > 0 && Math.abs(stepDy) >= Math.abs(stepDx)) {
+        accumulatedDownAtTop += stepDy;
+        if (accumulatedDownAtTop > 6) {
+          isBodyDragging = true;
+          dragStartY = touch.clientY;
+          dragStartTime = Date.now();
+          bodyDragDy = 0;
+          sheet.classList.add('is-dragging');
+          backdrop?.classList.add('is-dragging');
+          if (event.cancelable) event.preventDefault();
+        }
+      } else {
+        accumulatedDownAtTop = 0;
+      }
+      return;
+    }
+
+    if (event.cancelable) event.preventDefault();
+    bodyDragDy = Math.max(0, touch.clientY - dragStartY);
+    applyDragProgress(bodyDragDy);
+  }, { passive: false });
+
+  const finishBodyTouch = (cancelled = false) => {
+    if (touchId === null) return;
+    touchId = null;
+    if (!isBodyDragging) return;
+    const dy = bodyDragDy;
+    const elapsed = Date.now() - dragStartTime;
+    isBodyDragging = false;
+    bodyDragDy = 0;
+    commitDragEnd(dy, elapsed, cancelled);
+  };
+
+  sheet.addEventListener('touchend', () => finishBodyTouch(false), { passive: true });
+  sheet.addEventListener('touchcancel', () => finishBodyTouch(true), { passive: true });
 }
 
 window.KrykhtaApp = {  };

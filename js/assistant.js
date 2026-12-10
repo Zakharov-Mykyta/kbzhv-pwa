@@ -628,6 +628,15 @@ async function confirmAssistantFood(messageId) {
     if (action.isConfirming) return;
     saveAssistantActionDraft(messageId);
     const editorState = state.editingItemState?.context === 'assistant' && state.editingItemState.messageId === messageId ? state.editingItemState : null;
+    const parsedInputGrams = editorState ? parseInt(dishEditorElement('editItemGrams')?.value, 10) : NaN;
+    if (editorState && (editorState.hasInvalidWeight || !Number.isFinite(parsedInputGrams) || parsedInputGrams <= 0)) {
+      showToast('Вага їжі має бути більшою за 0 г', '⚠️');
+      return;
+    }
+    if (editorState && parsedInputGrams < editorState.items.length) {
+      showToast(`Вага має бути не менше ${editorState.items.length} г`, '⚠️');
+      return;
+    }
     const grams = editorState ? editorState.items.map(item => Number(item.grams)) : assistantActionDraftGrams(action);
     if (grams.some(value => !Number.isFinite(value) || value < 1 || value > 10000)) {
       showToast('Перевір вагу кожного інгредієнта', '⚠️');

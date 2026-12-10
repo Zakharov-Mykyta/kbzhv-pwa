@@ -136,6 +136,7 @@ function setDishTotalGrams(total, updateInput = true) {
         state.editingItemState.sourceGrossGrams = gross;
       }
     }
+    setEditWeightValidity(state.editingItemState.totalGrams);
     renderDishEditor();
     updateEditPreview(state.editingItemState.totalGrams);
     if (state.editingItemState.context === 'assistant') saveAssistantActionDraftHandler(state.editingItemState.messageId);
@@ -327,6 +328,25 @@ function renderDishEditor() {
     refreshDishEditorVisuals();
   }
 
+function setEditWeightValidity(netGrams) {
+    if (!state.editingItemState) return true;
+    const isValid = Number.isFinite(netGrams) && netGrams > 0;
+    state.editingItemState.hasInvalidWeight = !isValid;
+    const gramsInput = dishEditorElement('editItemGrams');
+    if (gramsInput) {
+      gramsInput.classList.toggle('text-[#FF453A]', !isValid);
+      gramsInput.classList.toggle('text-[#D8B98A]', isValid);
+    }
+    const saveButton = state.editingItemState.context === 'assistant'
+      ? document.querySelector('#assistantActionModalFooter .assistant-action-modal-confirm')
+      : document.querySelector('#editSheet button[onclick="saveEditingItem()"]');
+    if (saveButton && !state.editingItemState.isSaving) {
+      saveButton.disabled = !isValid;
+      saveButton.classList.toggle('pointer-events-none', !isValid);
+    }
+    return isValid;
+  }
+
 function syncEditPlateUI(currentNetGrams) {
     if (!state.editingItemState) return;
     const plateSelect = dishEditorElement('editItemPlateSelect');
@@ -340,18 +360,23 @@ function syncEditPlateUI(currentNetGrams) {
       grossRow.classList.remove('hidden');
       const grossInp = dishEditorElement('editItemGrossGrams');
       const tareWeight = getDishEditorTareWeight(plate);
-      const grossVal = parseInt(grossInp.value, 10) || (net + tareWeight);
+      const parsedGross = parseInt(grossInp.value, 10);
+      const grossVal = Number.isFinite(parsedGross) && parsedGross >= 0 ? parsedGross : (net + tareWeight);
       grossInp.value = grossVal;
-      const netVal = Math.max(1, grossVal - tareWeight);
+      const netVal = grossVal - tareWeight;
       if (!state.editingItemState.isGroup) {
         dishEditorElement('editItemGrams').value = netVal;
-        dishEditorElement('editItemSlider').value = Math.min(800, netVal);
+        dishEditorElement('editItemSlider').value = Math.max(10, Math.min(800, netVal));
+      } else if (netVal <= 0 || netVal < state.editingItemState.items.length) {
+        dishEditorElement('editItemGrams').value = netVal;
       }
       if (state.editingItemState.context === 'assistant') state.editingItemState.grossGrams = grossVal;
-      updateEditPreview(state.editingItemState.isGroup ? net : netVal);
+      setEditWeightValidity(netVal);
+      updateEditPreview(netVal > 0 ? (state.editingItemState.isGroup && netVal >= state.editingItemState.items.length ? net : netVal) : 0);
     } else {
       grossRow.classList.add('hidden');
       state.editingItemState.grossGrams = null;
+      setEditWeightValidity(net);
       updateEditPreview(net);
     }
   }
@@ -370,19 +395,13 @@ function handleEditPlateChange() {
         Number(state.editingItemState.sourceGrossGrams) > 0
         ? Math.round(Number(state.editingItemState.sourceGrossGrams))
         : null;
-      const gross = explicitGross || netNow + tareWeight;
+      const gross = explicitGross != null ? explicitGross : (Math.max(1, netNow) + tareWeight);
       const net = gross - tareWeight;
-      if (state.editingItemState.isGroup && net < state.editingItemState.items.length) {
-        state.editingItemState.plateId = previousPlateId;
-        dishEditorElement('editItemPlateSelect').value = previousPlateId;
-        showToast('Після віднімання тари має залишитися достатньо ваги для всіх інгредієнтів', '⚠️');
-        return;
-      }
       dishEditorElement('editItemGrossGrams').value = gross;
       state.editingItemState.grossGrams = gross;
-      if (explicitGross != null && state.editingItemState.isGroup) {
+      if (explicitGross != null && state.editingItemState.isGroup && net >= state.editingItemState.items.length) {
         setDishTotalGrams(net);
-      } else if (!explicitGross && state.editingItemState.context === 'assistant' && state.editingItemState.sourceGrossGrams != null) {
+      } else if (explicitGross == null && state.editingItemState.context === 'assistant' && state.editingItemState.sourceGrossGrams != null) {
         state.editingItemState.sourceGrossGrams = gross;
       }
     } else {
@@ -393,7 +412,7 @@ function handleEditPlateChange() {
         setDishTotalGrams(Math.round(Number(state.editingItemState.sourceGrossGrams)));
       }
     }
-    syncEditPlateUI(netNow);
+    syncEditPlateUI(Math.max(1, netNow));
     if (state.editingItemState.context === 'assistant') saveAssistantActionDraftHandler(state.editingItemState.messageId);
   }
 
@@ -401,19 +420,34 @@ function handleEditGrossInput() {
     if (!state.editingItemState) return;
     const plate = state.appState.plates.find(p => p.id === state.editingItemState.plateId);
     if (!plate) return;
-    const grossVal = Math.max(0, parseInt(dishEditorElement('editItemGrossGrams').value, 10) || 0);
+    const rawValue = String(dishEditorElement('editItemGrossGrams').value || '').trim();
+    const parsedGross = rawValue === '' ? 0 : parseInt(rawValue, 10);
+    const grossVal = Number.isFinite(parsedGross) ? Math.max(0, parsedGross) : 0;
     const tareWeight = getDishEditorTareWeight(plate);
-    const netVal = Math.max(1, grossVal - tareWeight);
-    if (state.editingItemState.isGroup) {
-      setDishTotalGrams(netVal);
+    const netVal = grossVal - tareWeight;
+    state.editingItemState.grossGrams = rawValue === '' ? null : grossVal;
+    if (state.editingItemState.context === 'assistant' && state.editingItemState.sourceGrossGrams != null) {
+      state.editingItemState.sourceGrossGrams = state.editingItemState.grossGrams;
+    }
+    if (netVal <= 0) {
+      dishEditorElement('editItemGrams').value = netVal;
+      if (!state.editingItemState.isGroup) dishEditorElement('editItemSlider').value = 10;
+      setEditWeightValidity(netVal);
+      updateEditPreview(0);
+    } else if (state.editingItemState.isGroup) {
+      if (netVal < state.editingItemState.items.length) {
+        dishEditorElement('editItemGrams').value = netVal;
+        setEditWeightValidity(netVal);
+        updateEditPreview(netVal);
+      } else {
+        setEditWeightValidity(netVal);
+        setDishTotalGrams(netVal);
+      }
     } else {
       dishEditorElement('editItemGrams').value = netVal;
       dishEditorElement('editItemSlider').value = Math.min(800, netVal);
+      setEditWeightValidity(netVal);
       updateEditPreview(netVal);
-    }
-    state.editingItemState.grossGrams = grossVal;
-    if (state.editingItemState.context === 'assistant' && state.editingItemState.sourceGrossGrams != null) {
-      state.editingItemState.sourceGrossGrams = grossVal;
     }
     if (state.editingItemState.context === 'assistant') saveAssistantActionDraftHandler(state.editingItemState.messageId);
   }
@@ -440,12 +474,16 @@ function closeEditSheet() {
 function updateEditPreview(grams) {
     if (!state.editingItemState) return;
     let nutrition;
-    if (state.editingItemState.isGroup) {
+    if (Number(grams) <= 0) {
+      nutrition = { kcal:0, protein:0, fat:0, carb:0 };
+    } else if (state.editingItemState.isGroup) {
+      const currentTotal = getDishTotalGrams();
+      const ratio = currentTotal > 0 ? Number(grams) / currentTotal : 1;
       nutrition = state.editingItemState.items.reduce((sum, entry) => ({
-        kcal: sum.kcal + entry.perGram.kcal * entry.grams,
-        protein: sum.protein + entry.perGram.protein * entry.grams,
-        fat: sum.fat + entry.perGram.fat * entry.grams,
-        carb: sum.carb + entry.perGram.carb * entry.grams
+        kcal: sum.kcal + entry.perGram.kcal * entry.grams * ratio,
+        protein: sum.protein + entry.perGram.protein * entry.grams * ratio,
+        fat: sum.fat + entry.perGram.fat * entry.grams * ratio,
+        carb: sum.carb + entry.perGram.carb * entry.grams * ratio
       }), { kcal:0, protein:0, fat:0, carb:0 });
     } else {
       const g = Math.max(1, Number(grams) || 0);
@@ -466,22 +504,44 @@ function updateEditPreview(grams) {
     if (plate) {
       const grossVal = netVal + plate.weight;
       dishEditorElement('editItemGrossGrams').value = grossVal;
+      state.editingItemState.grossGrams = grossVal;
     }
+    setEditWeightValidity(netVal);
     updateEditPreview(netVal);
   });
 
   dishEditorElement('editItemGrams').addEventListener('input', (e) => {
     if (!state.editingItemState) return;
-    const netVal = Math.max(state.editingItemState.isGroup ? state.editingItemState.items.length : 1, parseInt(e.target.value, 10) || 1);
+    const raw = String(e.target.value || '').trim();
+    const parsed = parseInt(raw, 10);
+    const plate = state.appState.plates.find(p => p.id === state.editingItemState?.plateId);
+    if (raw === '' || !Number.isFinite(parsed) || parsed <= 0) {
+      setEditWeightValidity(Number.isFinite(parsed) ? parsed : 0);
+      updateEditPreview(0);
+      if (plate && Number.isFinite(parsed)) {
+        const grossVal = Math.max(0, parsed + getDishEditorTareWeight(plate));
+        dishEditorElement('editItemGrossGrams').value = grossVal;
+        state.editingItemState.grossGrams = grossVal;
+      }
+      return;
+    }
+    const netVal = parsed;
+    setEditWeightValidity(netVal);
     if (state.editingItemState.isGroup) {
-      setDishTotalGrams(netVal, false);
+      if (plate) {
+        const grossVal = netVal + getDishEditorTareWeight(plate);
+        dishEditorElement('editItemGrossGrams').value = grossVal;
+        state.editingItemState.grossGrams = grossVal;
+      }
+      if (netVal >= state.editingItemState.items.length) setDishTotalGrams(netVal, false);
+      else updateEditPreview(netVal);
       return;
     }
     dishEditorElement('editItemSlider').value = Math.min(800, netVal);
-    const plate = state.appState.plates.find(p => p.id === state.editingItemState?.plateId);
     if (plate) {
       const grossVal = netVal + plate.weight;
       dishEditorElement('editItemGrossGrams').value = grossVal;
+      state.editingItemState.grossGrams = grossVal;
     }
     updateEditPreview(netVal);
   });
@@ -489,8 +549,31 @@ function updateEditPreview(grams) {
 function assistantActionTotalGramsChanged() {
     if (state.editingItemState?.context !== 'assistant' || !state.editingItemState.isGroup) return;
     const input = dishEditorElement('editItemGrams');
-    const requested = Math.max(state.editingItemState.items.length, parseInt(input?.value, 10) || 1);
-    setDishTotalGrams(requested, false);
+    const raw = String(input?.value || '').trim();
+    const parsed = parseInt(raw, 10);
+    const plate = state.appState.plates.find(p => p.id === state.editingItemState?.plateId);
+    if (raw === '' || !Number.isFinite(parsed) || parsed <= 0) {
+      setEditWeightValidity(Number.isFinite(parsed) ? parsed : 0);
+      updateEditPreview(0);
+      if (plate && Number.isFinite(parsed)) {
+        const grossVal = Math.max(0, parsed + getDishEditorTareWeight(plate));
+        dishEditorElement('editItemGrossGrams').value = grossVal;
+        state.editingItemState.grossGrams = grossVal;
+      }
+      saveAssistantActionDraftHandler(state.editingItemState.messageId);
+      return;
+    }
+    setEditWeightValidity(parsed);
+    if (parsed >= state.editingItemState.items.length) {
+      setDishTotalGrams(parsed, false);
+    } else {
+      if (plate) {
+        const grossVal = parsed + getDishEditorTareWeight(plate);
+        dishEditorElement('editItemGrossGrams').value = grossVal;
+        state.editingItemState.grossGrams = grossVal;
+      }
+      updateEditPreview(parsed);
+    }
     saveAssistantActionDraftHandler(state.editingItemState.messageId);
   }
 
@@ -543,7 +626,16 @@ async function saveEditingItem() {
     const time = document.getElementById('editItemTime').value || getCurrentTimeStr();
     const meal = editState.meal;
     const plate = state.appState.plates.find(p => p.id === editState.plateId);
-    const newGrams = Math.max(editState.isGroup ? editState.items.length : 1, parseInt(dishEditorElement('editItemGrams').value, 10) || 1);
+    const parsedGrams = parseInt(dishEditorElement('editItemGrams').value, 10);
+    if (editState.hasInvalidWeight || !Number.isFinite(parsedGrams) || parsedGrams <= 0) {
+      showToast('Вага їжі має бути більшою за 0 г', '⚠️');
+      return;
+    }
+    if (editState.isGroup && parsedGrams < editState.items.length) {
+      showToast(`Вага має бути не менше ${editState.items.length} г`, '⚠️');
+      return;
+    }
+    const newGrams = parsedGrams;
     const grossVal = plate ? (parseInt(dishEditorElement('editItemGrossGrams').value, 10) || newGrams + plate.weight) : null;
 
     if (editState.isGroup) {
@@ -630,7 +722,7 @@ async function saveEditingItem() {
     const idx = allItems.findIndex(i => i.id === editState.id);
     if (idx === -1) return;
     const newName = document.getElementById('editItemName').value.trim() || allItems[idx].name;
-    const { perGram } = state;
+    const { perGram } = editState;
     const nameChanged = newName.localeCompare(String(editState.originalName || allItems[idx].name), 'uk', { sensitivity:'base' }) !== 0;
     let nutrition = {
       kcal: Math.round(perGram.kcal * newGrams),
@@ -703,6 +795,11 @@ function deleteEditingItem() {
 function saveEditingToFavorites() {
   if (!state.editingItemState) return;
   const editState = state.editingItemState;
+  const parsedGrams = parseInt(dishEditorElement('editItemGrams').value, 10);
+  if (editState.hasInvalidWeight || !Number.isFinite(parsedGrams) || parsedGrams <= 0) {
+    showToast('Вага їжі має бути більшою за 0 г', '⚠️');
+    return;
+  }
   if (!Array.isArray(state.appState.favorites)) state.appState.favorites = [];
   const items = editState.isGroup
     ? editState.items.map(it => ({
@@ -745,6 +842,11 @@ function saveEditingToFavorites() {
 function duplicateEditingToToday() {
   if (!state.editingItemState) return;
   const editState = state.editingItemState;
+  const parsedGrams = parseInt(dishEditorElement('editItemGrams').value, 10);
+  if (editState.hasInvalidWeight || !Number.isFinite(parsedGrams) || parsedGrams <= 0) {
+    showToast('Вага їжі має бути більшою за 0 г', '⚠️');
+    return;
+  }
   const targetDate = document.getElementById('editItemDate')?.value || state.TODAY_KEY;
   if (!state.appState.logs[targetDate]) state.appState.logs[targetDate] = [];
   const now = Date.now();
